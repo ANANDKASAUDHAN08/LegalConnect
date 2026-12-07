@@ -137,8 +137,8 @@ export class ExportModalComponent {
 
   constructor(private cdr: ChangeDetectorRef) {
     try {
-      const savedFormat = localStorage.getItem('lc_export_format') as any;
-      if (savedFormat && ['csv', 'json', 'xlsx'].includes(savedFormat)) {
+      const savedFormat = localStorage.getItem('lc_export_format');
+      if (savedFormat === 'csv' || savedFormat === 'json' || savedFormat === 'xlsx') {
         this.exportFormat = savedFormat;
       }
     } catch { }
@@ -194,9 +194,11 @@ export class ExportModalComponent {
     this.cdr.markForCheck();
   }
 
-  @HostListener('document:keydown.escape')
-  onEscape(): void {
+  @HostListener('document:keydown.escape', ['$event'])
+  onEscape(event: KeyboardEvent): void {
     if (this.isOpen) {
+      event.preventDefault();
+      event.stopPropagation();
       this.closeModal();
     }
   }
@@ -205,6 +207,7 @@ export class ExportModalComponent {
   onEnter(event: KeyboardEvent): void {
     if (this.isOpen && !this.isExporting && this.selectedColumnCount > 0) {
       event.preventDefault();
+      event.stopPropagation();
       this.doExport();
     }
   }

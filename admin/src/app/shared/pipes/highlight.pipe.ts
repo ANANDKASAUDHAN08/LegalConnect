@@ -21,7 +21,11 @@ export class HighlightPipe implements PipeTransform {
         if (part.startsWith('<') && part.endsWith('>')) {
           return part; // Retain all valid HTML tags (superscripts, defined terms, spans)
         }
-        return part.replace(regex, '<mark class="search-highlight">$1</mark>');
+        const escapedText = part
+          .replace(/&/g, '&amp;')
+          .replace(/</g, '&lt;')
+          .replace(/>/g, '&gt;');
+        return escapedText.replace(regex, '<mark class="search-highlight">$1</mark>');
       }).join('');
     } catch {
       return text;

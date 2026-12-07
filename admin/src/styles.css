@@ -1295,14 +1295,14 @@ input::-webkit-credentials-auto-fill-button {
 /* --- Line Clamp Utilities --- */
 .line-clamp-2 {
   display: -webkit-box;
-  -webkit-line-clamp: 2;
+  line-clamp: 2;
   -webkit-box-orient: vertical;
   overflow: hidden;
 }
 
 .line-clamp-3 {
   display: -webkit-box;
-  -webkit-line-clamp: 3;
+  line-clamp: 3;
   -webkit-box-orient: vertical;
   overflow: hidden;
 }
@@ -1417,4 +1417,13 @@ div[class*="fixed inset-0"][class*="z-[999]"][class*="flex justify-end"]>div,
 .slide-in-from-left {
   animation: drawerSlideInLeft 0.32s cubic-bezier(0.16, 1, 0.3, 1) both !important;
   will-change: transform, opacity;
+}
+
+mark.search-highlight {
+  background: rgba(99, 102, 241, 0.45);
+  color: #ffffff;
+  border-radius: 4px;
+  padding: 0 3px;
+  font-weight: 700;
+  box-shadow: 0 0 8px rgba(99, 102, 241, 0.3);
 }

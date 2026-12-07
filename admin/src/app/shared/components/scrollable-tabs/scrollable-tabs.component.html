@@ -1,0 +1,34 @@
+<div class="scrollable-tabs-shell flex items-center relative">
+  <!-- Horizontally Scrollable Tab Track -->
+  <div #scroller role="tablist" [attr.aria-label]="ariaLabel"
+    class="scrollable-tabs-track flex-1 min-w-0 flex items-center overflow-x-auto"
+    [ngClass]="[scrollerClass, fadeClass, isScrollable() ? 'has-stepper' : '']" (scroll)="updateScrollState()"
+    (wheel)="onWheel($event)">
+    <ng-content></ng-content>
+  </div>
+
+  <!-- Right-Docked Segmented Glass Stepper -->
+  @if (isScrollable()) {
+  <div class="shrink-0 flex items-center pl-2.5 pr-6 border-l border-white/10">
+    <div class="inline-flex items-center p-0.5 rounded-xl bg-slate-900/90 border border-white/10 shadow-inner">
+      <button type="button" (click)="scrollByStep(-1)" [disabled]="!canScrollLeft()" aria-label="Scroll tabs left"
+        class="w-7 h-7 inline-flex items-center justify-center leading-none rounded-lg border-0 bg-transparent transition-all duration-150"
+        [ngClass]="canScrollLeft()
+          ? 'text-indigo-300 hover:text-white hover:bg-indigo-500/25 cursor-pointer active:scale-95'
+          : 'text-slate-600 opacity-40 cursor-not-allowed'">
+        <admin-icon name="chevron-left" [size]="14" [strokeWidth]="2.25"></admin-icon>
+      </button>
+
+      <span class="w-px h-3.5 bg-white/10 mx-0.5"></span>
+
+      <button type="button" (click)="scrollByStep(1)" [disabled]="!canScrollRight()" aria-label="Scroll tabs right"
+        class="w-7 h-7 inline-flex items-center justify-center leading-none rounded-lg border-0 bg-transparent transition-all duration-150"
+        [ngClass]="canScrollRight()
+          ? 'text-indigo-300 hover:text-white hover:bg-indigo-500/25 cursor-pointer active:scale-95'
+          : 'text-slate-600 opacity-40 cursor-not-allowed'">
+        <admin-icon name="chevron-right" [size]="14" [strokeWidth]="2.25"></admin-icon>
+      </button>
+    </div>
+  </div>
+  }
+</div>

@@ -1,0 +1,17 @@
+:host {
+    display: block;
+    width: 100%;
+    min-width: 0;
+}
+
+.filter-chips-track {
+    scrollbar-width: none;
+    -ms-overflow-style: none;
+    scroll-behavior: smooth;
+    -webkit-mask-image: linear-gradient(to right, #000 0%, #000 calc(100% - 16px), transparent 100%);
+    mask-image: linear-gradient(to right, #000 0%, #000 calc(100% - 16px), transparent 100%);
+}
+
+.filter-chips-track::-webkit-scrollbar {
+    display: none;
+}

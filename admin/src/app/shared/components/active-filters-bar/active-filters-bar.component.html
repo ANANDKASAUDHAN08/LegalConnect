@@ -1,0 +1,78 @@
+<div class="flex flex-col md:flex-row md:items-center justify-between gap-2.5 text-xs min-w-0 w-full"
+    [ngClass]="showTopBorder ? 'pt-2.5 border-t border-slate-800/60' : ''">
+
+    <!-- Left Side: Pinned Count Badge + Single-Line Scrollable Chips (or Idle Status) -->
+    <div class="flex items-center gap-2 flex-1 min-w-0">
+        @if (effectiveActive) {
+        <span
+            class="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-full bg-amber-500/10 border border-amber-500/30 text-amber-300 text-[11px] font-bold shrink-0 whitespace-nowrap"
+            [adminTooltip]="pills.length + ' active filter' + (pills.length === 1 ? '' : 's') + ' applied'"
+            tooltipPosition="top">
+            <span class="w-1.5 h-1.5 rounded-full bg-amber-400 animate-pulse"></span>
+            {{ pills.length }} active
+        </span>
+
+        <div class="filter-chips-track flex items-center gap-1.5 flex-nowrap overflow-x-auto flex-1 min-w-0 py-0.5 pr-4"
+            (wheel)="onChipsWheel($event)">
+            @for (pill of pills; track pill.key) {
+            <span
+                class="inline-flex items-center gap-1.5 pl-2 pr-1.5 py-0.5 rounded-full border text-[11px] shadow-sm transition shrink-0 whitespace-nowrap"
+                [ngClass]="getToneClasses(pill.tone).chip">
+                <span class="inline-flex items-center gap-1.5 min-w-0" [adminTooltip]="pill.label"
+                    tooltipPosition="top">
+                    <admin-icon [name]="resolveIcon(pill)" [size]="11"
+                        [cssClass]="getToneClasses(pill.tone).icon + ' shrink-0'"></admin-icon>
+                    <span class="font-semibold max-w-[180px] truncate" [ngClass]="getToneClasses(pill.tone).text">{{
+                        resolveValue(pill) }}</span>
+                </span>
+                <button type="button" (click)="remove.emit(pill.key)" [attr.aria-label]="'Remove ' + pill.label"
+                    [adminTooltip]="pill.removeTooltip || ('Remove ' + pill.label)" tooltipPosition="top"
+                    class="hover:text-red-400 text-slate-400 ml-0.5 transition-colors bg-transparent border-0 cursor-pointer inline-flex items-center shrink-0">
+                    <admin-icon name="x" [size]="11" [strokeWidth]="2.5"></admin-icon>
+                </button>
+            </span>
+            }
+        </div>
+        } @else if (idleLabel) {
+        <span class="text-slate-500 text-[11px] font-medium flex items-center gap-1.5 truncate">
+            <span class="w-1.5 h-1.5 rounded-full bg-emerald-400/80 shrink-0"></span>
+            <span class="truncate">{{ idleLabel }}</span>
+        </span>
+        }
+    </div>
+
+    <!-- Right Side: Pinned Result Summary + Clear All Pill + Extra Actions -->
+    <div class="flex items-center justify-between md:justify-end gap-2.5 shrink-0"
+        [ngClass]="effectiveActive ? 'md:pl-3 md:border-l md:border-slate-800/70' : ''">
+        @if (effectiveActive && shownCount !== undefined) {
+        @if (totalCount !== undefined && totalCount >= shownCount) {
+        <span class="text-slate-400 text-[11px] font-medium whitespace-nowrap">
+            Showing <strong class="text-white font-bold">{{ shownCount }}</strong> of
+            <strong class="text-slate-200">{{ totalCount }}</strong>
+            @if (showHiddenCount && shownCount < totalCount) { <span class="text-amber-400/90 ml-1">({{ totalCount -
+                shownCount }} hidden)</span>
+        }
+        </span>
+        } @else {
+        <span class="text-slate-400 text-[11px] font-medium whitespace-nowrap">
+            Showing <strong class="text-white font-bold">{{ shownCount }}</strong> matching
+        </span>
+        }
+        } @else if (!effectiveActive && totalCount !== undefined) {
+        <span class="text-slate-400 text-[11px] font-medium whitespace-nowrap">
+            Showing all <strong class="text-slate-200">{{ totalCount }}</strong> {{ idleEntityLabel }}
+        </span>
+        }
+
+        @if (effectiveActive) {
+        <button type="button" (click)="clearAll.emit()"
+            class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-amber-500/10 hover:bg-amber-500/20 text-amber-300 hover:text-amber-200 border border-amber-500/30 hover:border-amber-400/50 text-[11px] font-bold transition-all cursor-pointer shrink-0 whitespace-nowrap"
+            [adminTooltip]="clearTooltip" tooltipPosition="top">
+            <admin-icon name="rotate-cw" [size]="11" [strokeWidth]="2.2"></admin-icon>
+            <span>Clear all</span>
+        </button>
+        }
+
+        <ng-content select="[rightActions]"></ng-content>
+    </div>
+</div>

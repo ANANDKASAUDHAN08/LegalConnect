@@ -25,16 +25,20 @@ export class DialogComponent {
     this.dialogService.respond(false);
   }
 
-  @HostListener('document:keydown.escape')
-  onEscape(): void {
+  @HostListener('document:keydown.escape', ['$event'])
+  onEscape(event: KeyboardEvent): void {
     if (this.dialog) {
+      event.preventDefault();
+      event.stopPropagation();
       this.cancel();
     }
   }
 
-  @HostListener('document:keydown.enter')
-  onEnter(): void {
+  @HostListener('document:keydown.enter', ['$event'])
+  onEnter(event: KeyboardEvent): void {
     if (this.dialog) {
+      event.preventDefault();
+      event.stopPropagation();
       this.confirm();
     }
   }

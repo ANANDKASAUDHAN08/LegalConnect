@@ -1,12 +1,11 @@
 /**
- * Data Table Helper Components (Clubbed: 3-in-1)
- * Contains: AdminSearchInput, AdminSortHeader, AdminEmptyState
+ * Data Table Helper Components (AdminSearchInput, AdminEmptyState)
  */
-import { Component, Input, Output, EventEmitter, OnInit, OnDestroy, OnChanges, SimpleChanges } from '@angular/core';
+import { Component, Input, Output, EventEmitter, OnInit, OnDestroy, OnChanges, SimpleChanges, ViewChild, ElementRef } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
-import { Subject, Subscription } from 'rxjs';
-import { debounceTime, distinctUntilChanged } from 'rxjs/operators';
+import { EMPTY, Subject, Subscription, of, timer } from 'rxjs';
+import { map, switchMap } from 'rxjs/operators';
 import { TooltipDirective } from '../../directives/tooltip.directive';
 import { sanitizeSearchInput } from '../../../core/utils/security-utils';
 import { AdminIconComponent } from '../icon/icon.component';
@@ -22,11 +21,11 @@ import { AdminIconComponent } from '../icon/icon.component';
     <div class="search-box flex-1 relative" [style.min-width]="minWidth" [style.max-width]="maxWidth">
       <admin-icon name="search" [size]="16" [strokeWidth]="2"
         cssClass="absolute left-3.5 top-1/2 -translate-y-1/2 text-slate-400 pointer-events-none"></admin-icon>
-      <input type="text"
+      <input #searchInputEl type="text"
         class="form-input w-full !pl-10 !pr-8 bg-slate-800/80 border-slate-700/80 text-slate-100 placeholder-slate-400 rounded-xl text-xs py-2.5 transition-all focus:border-indigo-500/50"
         [placeholder]="placeholder"
         [value]="value"
-        (input)="onInput($any($event.target).value)"
+        (input)="onInput(searchInputEl.value)"
         [adminTooltip]="tooltip"
         tooltipPosition="top" />
       @if (value) {
@@ -50,33 +49,54 @@ export class AdminSearchInputComponent implements OnInit, OnDestroy, OnChanges {
   @Input() debounceMs = 300;
   @Output() searchChange = new EventEmitter<string>();
 
-  private searchSubject$ = new Subject<string>();
+  @ViewChild('searchInputEl') private searchInputEl?: ElementRef<HTMLInputElement>;
+
+  private searchSubject$ = new Subject<{ query: string; immediate?: boolean; silent?: boolean }>();
   private subscription?: Subscription;
+  private lastEmitted = '';
+
+  /** Focuses the inner search input (e.g. triggered by global keyboard shortcuts). */
+  focus(): void {
+    this.searchInputEl?.nativeElement?.focus();
+  }
 
   ngOnInit(): void {
+    this.lastEmitted = sanitizeSearchInput(this.value);
     this.subscription = this.searchSubject$.pipe(
-      debounceTime(this.debounceMs),
-      distinctUntilChanged()
-    ).subscribe(query => {
-      const sanitized = sanitizeSearchInput(query);
+      switchMap(({ query, immediate, silent }) => {
+        if (silent) {
+          this.lastEmitted = sanitizeSearchInput(query);
+          return EMPTY;
+        }
+        if (immediate) {
+          return of(sanitizeSearchInput(query));
+        }
+        return timer(this.debounceMs).pipe(map(() => sanitizeSearchInput(query)));
+      })
+    ).subscribe(sanitized => {
+      if (sanitized === this.lastEmitted) return;
+      this.lastEmitted = sanitized;
       this.searchChange.emit(sanitized);
     });
   }
 
   ngOnChanges(changes: SimpleChanges): void {
     if (changes['value'] && !changes['value'].firstChange) {
-      this.value = changes['value'].currentValue || '';
+      const nextVal = changes['value'].currentValue || '';
+      this.value = nextVal;
+      // Cancel any pending debounced emission and align duplicate check with parent state
+      this.searchSubject$.next({ query: nextVal, silent: true });
     }
   }
 
   onInput(val: string): void {
     this.value = val;
-    this.searchSubject$.next(val);
+    this.searchSubject$.next({ query: val });
   }
 
   clearSearch(): void {
     this.value = '';
-    this.searchSubject$.next('');
+    this.searchSubject$.next({ query: '', immediate: true });
   }
 
   ngOnDestroy(): void {
@@ -86,47 +106,7 @@ export class AdminSearchInputComponent implements OnInit, OnDestroy, OnChanges {
 }
 
 // ---------------------------------------------------------------
-// 2. SORT HEADER - Clickable <th> with sort direction indicators
-// ---------------------------------------------------------------
-@Component({
-  selector: 'admin-sort-header',
-  standalone: true,
-  imports: [CommonModule, TooltipDirective, AdminIconComponent],
-  template: `
-    <th class="p-2.5 whitespace-nowrap cursor-pointer group hover:text-sky-300 transition-colors select-none"
-        (click)="onSort()"
-        [adminTooltip]="'Click to sort by ' + label"
-        tooltipPosition="top">
-      <div class="flex items-center gap-1.5">
-        <span [class.text-sky-400]="isActive">{{ label }}</span>
-        <admin-icon [name]="isActive ? (currentOrder === 'asc' ? 'sort-asc' : 'sort-desc') : 'sort-unsorted'"
-          [size]="13" [strokeWidth]="isActive ? 2.5 : 2"
-          [cssClass]="isActive ? 'text-sky-400 flex-shrink-0' : 'text-slate-600 group-hover:text-sky-400/70 transition-colors flex-shrink-0'"></admin-icon>
-      </div>
-    </th>
-  `
-})
-export class AdminSortHeaderComponent {
-  @Input() label = '';
-  @Input() key = '';
-  @Input() currentSort = '';
-  @Input() currentOrder: 'asc' | 'desc' = 'desc';
-  @Output() sortChange = new EventEmitter<{ key: string; order: 'asc' | 'desc' }>();
-
-  get isActive(): boolean {
-    return this.currentSort === this.key;
-  }
-
-  onSort(): void {
-    const newOrder: 'asc' | 'desc' = this.isActive
-      ? (this.currentOrder === 'asc' ? 'desc' : 'asc')
-      : 'asc';
-    this.sortChange.emit({ key: this.key, order: newOrder });
-  }
-}
-
-// ---------------------------------------------------------------
-// 3. EMPTY STATE - Reusable "no data" display
+// 2. EMPTY STATE - Reusable "no data" display
 // ---------------------------------------------------------------
 @Component({
   selector: 'admin-empty-state',

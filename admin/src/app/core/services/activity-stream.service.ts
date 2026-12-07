@@ -2,6 +2,7 @@ import { Injectable, signal, inject } from '@angular/core';
 import { HttpClient, HttpParams, HttpErrorResponse } from '@angular/common/http';
 import { Observable, tap, catchError, of, Subject } from 'rxjs';
 import * as signalR from '@microsoft/signalr';
+import { exportSheetToXlsx } from '../utils/spreadsheet.utils';
 import { CsvExporter } from '../utils/csv-exporter';
 import { environment } from '../../../environments/environment';
 
@@ -22,7 +23,7 @@ export interface ActivityEvent {
   actionLabel?: string;
   source?: string;
   relatedEntityType?: string;
-  relatedEntityId?: number;
+  relatedEntityId?: string | number;
   targetRole?: string;
 }
 
@@ -84,6 +85,69 @@ export interface QuickActionPayload {
   remarks?: string;
 }
 
+export interface ModerationTicketRealtimeExtra {
+  id?: number;
+  reportId?: number;
+  note?: string;
+  authorName?: string;
+  authorEmail?: string;
+  createdAt?: string;
+  isInternal?: boolean;
+  reopenedBy?: string;
+}
+
+export interface ModerationTicketRealtimeEvent {
+  eventType: string;
+  reportId?: number;
+  reportIds?: number[];
+  status?: string;
+  severity?: string;
+  assignedAdminEmail?: string;
+  resolvedByAdminEmail?: string;
+  updatedAt: string;
+  extra?: ModerationTicketRealtimeExtra;
+  [key: string]: unknown;
+}
+
+interface RawBackendActivityEvent {
+  id?: string;
+  backendId?: number;
+  type?: ActivityEvent['type'];
+  severity?: ActivityEvent['severity'];
+  category?: ActivityEvent['category'];
+  title?: string;
+  message?: string;
+  detailsMarkdown?: string;
+  timestamp?: string | Date;
+  read?: boolean;
+  archived?: boolean;
+  starred?: boolean;
+  link?: string;
+  actionUrl?: string;
+  actionLabel?: string;
+  source?: string;
+  relatedEntityType?: string;
+  relatedEntityId?: string;
+  targetRole?: string;
+}
+
+export interface ActivityStreamLoadResponse {
+  success: boolean;
+  events?: RawBackendActivityEvent[];
+  pagination?: NotificationPagination;
+  stats?: NotificationStats;
+  severityStats?: SeverityStats;
+  securityHealth?: SecurityHealth;
+}
+
+export interface ActivityActionResponse {
+  success: boolean;
+  count?: number;
+  unreadIds?: string[];
+  message?: string;
+  data?: { id?: string; backendId?: number };
+}
+
 @Injectable({
   providedIn: 'root'
 })
@@ -107,18 +171,7 @@ export class ActivityStreamService {
   private hubConnection: signalR.HubConnection | null = null;
 
   // Real-time moderation ticket synchronization stream
-  readonly moderationUpdate$ = new Subject<{
-    eventType: string;
-    reportId?: number;
-    reportIds?: number[];
-    status?: string;
-    severity?: string;
-    assignedAdminEmail?: string;
-    resolvedByAdminEmail?: string;
-    updatedAt: string;
-    extra?: any;
-    [key: string]: any;
-  }>();
+  readonly moderationUpdate$ = new Subject<ModerationTicketRealtimeEvent>();
 
   constructor() {
     this.loadFromBackend({ page: 1, limit: 10 }).subscribe({
@@ -150,7 +203,7 @@ export class ActivityStreamService {
         .withAutomaticReconnect([0, 2000, 5000, 10000, 30000])
         .build();
 
-      this.hubConnection.on('ReceiveNotification', (notification: any) => {
+      this.hubConnection.on('ReceiveNotification', (notification: RawBackendActivityEvent) => {
         const newEvent: ActivityEvent = {
           id: notification.id || `notif-${Date.now()}`,
           backendId: notification.backendId,
@@ -182,7 +235,7 @@ export class ActivityStreamService {
       });
 
       // Collaborative moderation desk real-time event listener
-      this.hubConnection.on('ModerationTicketUpdated', (payload: any) => {
+      this.hubConnection.on('ModerationTicketUpdated', (payload: ModerationTicketRealtimeEvent) => {
         this.moderationUpdate$.next(payload);
       });
 
@@ -198,12 +251,12 @@ export class ActivityStreamService {
         .then(() => {
           this.signalRConnected.set(true);
         })
-        .catch((err: any) => {
+        .catch((err: unknown) => {
           this.signalRConnected.set(false);
-          console.warn('⚠️ SignalR connection failed, falling back to polling:', err?.message);
+          console.warn('⚠️ SignalR connection failed, falling back to polling:', err instanceof Error ? err.message : String(err));
         });
-    } catch (err: any) {
-      console.warn('⚠️ SignalR init error, using polling fallback:', err?.message);
+    } catch (err: unknown) {
+      console.warn('⚠️ SignalR init error, using polling fallback:', err instanceof Error ? err.message : String(err));
       this.signalRConnected.set(false);
     }
   }
@@ -217,7 +270,7 @@ export class ActivityStreamService {
     }
   }
 
-  loadFromBackend(paramsObj: NotificationQueryParams = {}): Observable<any> {
+  loadFromBackend(paramsObj: NotificationQueryParams = {}): Observable<ActivityStreamLoadResponse> {
     this.isLoading.set(true);
     let params = new HttpParams();
 
@@ -234,13 +287,13 @@ export class ActivityStreamService {
 
     const startTime = performance.now();
 
-    return this.http.get<any>(`${this.API}/stream`, { params }).pipe(
+    return this.http.get<ActivityStreamLoadResponse>(`${this.API}/stream`, { params }).pipe(
       tap((res) => {
         const endTime = performance.now();
         this.apiLatencyMs.set(Math.round(endTime - startTime));
 
         if (res && res.success) {
-          const backendEvents: ActivityEvent[] = (res.events || []).map((ev: any) => ({
+          const backendEvents: ActivityEvent[] = (res.events || []).map((ev: RawBackendActivityEvent) => ({
             id: ev.id || `notif-${Date.now()}`,
             backendId: ev.backendId,
             type: ev.type || 'announcement',
@@ -298,11 +351,11 @@ export class ActivityStreamService {
     this.http.post(`${this.API}/bulk-action`, { ids: [id], action: 'mark_unread' }).subscribe({ error: (err: HttpErrorResponse) => console.warn('[ActivityStream] mark-unread failed:', err?.status, err?.message) });
   }
 
-  markAllAsRead(): Observable<any> {
+  markAllAsRead(): Observable<ActivityActionResponse> {
     const loadedUnreadIds = this.events().filter(e => !e.read).map(e => e.id);
     this.events.update(list => list.map(e => ({ ...e, read: true })));
     this.stats.update(s => ({ ...s, unreadCount: 0 }));
-    return this.http.post<any>(`${this.API}/mark-all-read`, {}).pipe(
+    return this.http.post<ActivityActionResponse>(`${this.API}/mark-all-read`, {}).pipe(
       catchError(() => of({ success: true, count: loadedUnreadIds.length, unreadIds: loadedUnreadIds }))
     );
   }
@@ -416,8 +469,8 @@ export class ActivityStreamService {
   }
 
   /** Inline 1-click quick action: approve/reject lawyer, resolve ticket */
-  executeQuickAction(notificationId: string, payload: QuickActionPayload): Observable<any> {
-    return this.http.post<any>(`${this.API}/${notificationId}/quick-action`, payload).pipe(
+  executeQuickAction(notificationId: string, payload: QuickActionPayload): Observable<ActivityActionResponse> {
+    return this.http.post<ActivityActionResponse>(`${this.API}/${notificationId}/quick-action`, payload).pipe(
       tap((res) => {
         if (res?.success) {
           // Remove from events list (it gets archived server-side)
@@ -434,7 +487,7 @@ export class ActivityStreamService {
 
   dispatchBroadcast(payload: BroadcastPayload): Promise<ActivityEvent> {
     return new Promise((resolve, reject) => {
-      this.http.post<any>(`${this.API}/broadcast`, payload).subscribe({
+      this.http.post<ActivityActionResponse>(`${this.API}/broadcast`, payload).subscribe({
         next: (res) => {
           const freshEvent: ActivityEvent = {
             id: res?.data?.id || `notif-${res?.data?.backendId || Date.now()}`,
@@ -503,29 +556,22 @@ export class ActivityStreamService {
       downloadAnchor.click();
       downloadAnchor.remove();
     } else if (format === 'xlsx') {
-      import('xlsx').then(XLSX => {
-        const exportData = items.map(item => ({
-          'Event ID': item.id,
-          'Severity Tier': item.severity ? item.severity.toUpperCase() : 'INFO',
-          'Domain Category': item.category ? item.category.toUpperCase() : 'GENERAL',
-          'Title': item.title || '',
-          'Summary Message': item.message || '',
-          'Telemetry Source': item.source || 'N/A',
-          'Timestamp': item.timestamp ? new Date(item.timestamp).toLocaleString() : '',
-          'Status': item.read ? 'Read' : 'Unread'
-        }));
-
-        const worksheet = XLSX.utils.json_to_sheet(exportData);
-        const workbook = XLSX.utils.book_new();
-        XLSX.utils.book_append_sheet(workbook, worksheet, 'Telemetry Logs');
-
-        // Auto-fit column widths
-        const colWidths = Object.keys(exportData[0] || {}).map(key => ({
-          wch: Math.max(key.length + 4, 15)
-        }));
-        worksheet['!cols'] = colWidths;
-
-        XLSX.writeFile(workbook, `${baseFilename}.xlsx`);
+      const headers = ['Event ID', 'Severity Tier', 'Domain Category', 'Title', 'Summary Message', 'Telemetry Source', 'Timestamp', 'Status'];
+      const rows = items.map(item => [
+        item.id,
+        item.severity ? item.severity.toUpperCase() : 'INFO',
+        item.category ? item.category.toUpperCase() : 'GENERAL',
+        item.title || '',
+        item.message || '',
+        item.source || 'N/A',
+        item.timestamp ? new Date(item.timestamp).toLocaleString() : '',
+        item.read ? 'Read' : 'Unread'
+      ]);
+      void exportSheetToXlsx({
+        fileName: `${baseFilename}.xlsx`,
+        sheetName: 'Telemetry Logs',
+        headers,
+        rows
       });
     } else {
       const headers = ['ID', 'Severity', 'Category', 'Title', 'Message', 'Timestamp', 'Read', 'Source'];
