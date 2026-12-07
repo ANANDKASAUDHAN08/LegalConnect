@@ -1,13 +1,63 @@
 import { Router, Request, Response } from 'express';
+import { QueryFilter, SortOrder } from 'mongoose';
 import { asyncHandler } from '../../utils/asyncHandler';
-import StatutoryRightModel from '../../models/StatutoryRight';
+import StatutoryRightModel, { IStatutoryRight } from '../../models/StatutoryRight';
 import EmergencyScenarioModel from '../../models/EmergencyScenario';
 import DiagnosticCrisisModel from '../../models/DiagnosticCrisis';
 import RightProposalModel from '../../models/RightProposal';
+import RightsTelemetryLogModel from '../../models/RightsTelemetryLog';
 import ruleEngineService from '../../services/ruleEngineService';
 import { DEFAULT_DIAGNOSTIC_CRISES, evaluateDiagnosticAnswers } from '../../data/defaultDiagnostics';
 
+interface DiagnosticCrisisRecord {
+  _id?: unknown;
+  id?: string;
+  crisisId?: string;
+  [key: string]: unknown;
+}
+
+interface StatutoryRightLean {
+  id?: string;
+  slug?: string;
+  title?: string;
+  category?: string;
+  [key: string]: unknown;
+}
+
 const router = Router();
+
+// Lightweight dedupe window (10s per IP+event+key) so rapid search keystrokes don't inflate telemetry
+const rightsTelemetryRateMap = new Map<string, number>();
+const RIGHTS_TELEMETRY_WINDOW_MS = 10_000;
+const MAX_RIGHTS_TELEMETRY_KEYS = 5_000;
+
+setInterval(() => {
+  const cutoff = Date.now() - RIGHTS_TELEMETRY_WINDOW_MS;
+  for (const [k, ts] of rightsTelemetryRateMap.entries()) {
+    if (ts < cutoff) rightsTelemetryRateMap.delete(k);
+  }
+}, 60_000).unref();
+
+function shouldRecordTelemetry(ip: string, eventType: string, key: string): boolean {
+  const rateKey = `${ip}:${eventType}:${key}`;
+  const now = Date.now();
+  const prev = rightsTelemetryRateMap.get(rateKey);
+  if (prev !== undefined && now - prev < RIGHTS_TELEMETRY_WINDOW_MS) {
+    return false;
+  }
+  if (rightsTelemetryRateMap.size >= MAX_RIGHTS_TELEMETRY_KEYS) {
+    const cutoff = now - RIGHTS_TELEMETRY_WINDOW_MS;
+    for (const [k, ts] of rightsTelemetryRateMap.entries()) {
+      if (ts < cutoff || rightsTelemetryRateMap.size >= MAX_RIGHTS_TELEMETRY_KEYS) {
+        rightsTelemetryRateMap.delete(k);
+      } else {
+        break;
+      }
+    }
+  }
+  rightsTelemetryRateMap.set(rateKey, now);
+  return true;
+}
 
 // 1. GET /api/info/rights - List statutory rights strictly from MongoDB with pagination & faceted filters
 router.get(
@@ -21,7 +71,7 @@ router.get(
     const limit = Math.min(100, Math.max(1, parseInt(req.query['limit'] as string) || 50));
 
     // Build dynamic MongoDB query - strictly published verified content
-    const dbQuery: any = { isPublished: true };
+    const dbQuery: QueryFilter<IStatutoryRight> = { isPublished: true };
 
     if (category && category !== 'All') {
       dbQuery.category = { $regex: new RegExp(`^${category.replace(/[-\/\\^$*+?.()|[\]{}]/g, '\\$&')}$`, 'i') };
@@ -51,7 +101,7 @@ router.get(
     }
 
     // Determine sorting
-    let sortConfig: any = { isPopular: -1, title: 1 };
+    let sortConfig: Record<string, SortOrder> = { isPopular: -1, title: 1 };
     if (sort === 'alpha-asc') {
       sortConfig = { title: 1 };
     } else if (sort === 'alpha-desc') {
@@ -87,6 +137,25 @@ router.get(
       ...categoryList
     ];
 
+    const clientIp = (req.headers['x-forwarded-for'] as string)?.split(',')[0] || req.socket?.remoteAddress || 'unknown';
+    const rawCity = ((req.query['city'] as string) || (req.headers['x-city'] as string) || '').trim();
+    if (query.length >= 2 || scenario) {
+      const eventType = query.length >= 2 ? 'search' : 'scenario_view';
+      const displayTerm = query || scenario;
+      if (shouldRecordTelemetry(clientIp, eventType, displayTerm.toLowerCase())) {
+        RightsTelemetryLogModel.create({
+          eventType,
+          query: displayTerm.toLowerCase(),
+          displayQuery: displayTerm,
+          category: category !== 'All' ? category : '',
+          scenario: scenario || '',
+          city: rawCity,
+          resultCount: totalCount,
+          isZeroResult: query.length >= 2 && totalCount === 0
+        }).catch(err => console.warn('[publicRightsRoutes] Telemetry write failed:', err));
+      }
+    }
+
     res.json({
       success: true,
       totalCount,
@@ -121,16 +190,16 @@ router.get(
   asyncHandler(async (_req: Request, res: Response) => {
     let crises = await DiagnosticCrisisModel.find({ isActive: true })
       .sort({ sortOrder: 1, createdAt: 1 })
-      .lean()
-      .catch(() => []);
+      .lean<DiagnosticCrisisRecord[]>()
+      .catch((): DiagnosticCrisisRecord[] => []);
 
     if (!crises || crises.length === 0) {
-      crises = DEFAULT_DIAGNOSTIC_CRISES as any;
+      crises = DEFAULT_DIAGNOSTIC_CRISES as unknown as DiagnosticCrisisRecord[];
     }
 
-    const formatted = crises.map((c: any) => ({
+    const formatted = crises.map(c => ({
       ...c,
-      id: c.id || c.crisisId || (c as any)._id
+      id: c.id || c.crisisId || c._id
     }));
 
     res.json({
@@ -157,6 +226,18 @@ router.post(
     try {
       const evaluation = await ruleEngineService.evaluate(crisisId, answers || {});
       if (evaluation) {
+        const clientIp = (req.headers['x-forwarded-for'] as string)?.split(',')[0] || req.socket?.remoteAddress || 'unknown';
+        if (shouldRecordTelemetry(clientIp, 'diagnostic_eval', String(crisisId).toLowerCase())) {
+          RightsTelemetryLogModel.create({
+            eventType: 'diagnostic_eval',
+            query: String(crisisId).toLowerCase(),
+            displayQuery: evaluation.verdictTitle || String(crisisId),
+            category: String(crisisId),
+            scenario: String(crisisId),
+            resultCount: 1,
+            isZeroResult: false
+          }).catch(err => console.warn('[publicRightsRoutes] Diagnostic telemetry failed:', err));
+        }
         res.json({
           success: true,
           data: evaluation
@@ -168,10 +249,58 @@ router.post(
     }
 
     const fallbackEvaluation = evaluateDiagnosticAnswers(crisisId, answers || {});
+    const clientIp = (req.headers['x-forwarded-for'] as string)?.split(',')[0] || req.socket?.remoteAddress || 'unknown';
+    if (shouldRecordTelemetry(clientIp, 'diagnostic_eval', String(crisisId).toLowerCase())) {
+      RightsTelemetryLogModel.create({
+        eventType: 'diagnostic_eval',
+        query: String(crisisId).toLowerCase(),
+        displayQuery: fallbackEvaluation?.verdictTitle || String(crisisId),
+        category: String(crisisId),
+        scenario: String(crisisId),
+        resultCount: 1,
+        isZeroResult: false
+      }).catch(err => console.warn('[publicRightsRoutes] Fallback diagnostic telemetry failed:', err));
+    }
     res.json({
       success: true,
       data: fallbackEvaluation
     });
+  })
+);
+
+// 2b. POST /api/info/rights/telemetry - Record view / notice download telemetry events
+router.post(
+  '/rights/telemetry',
+  asyncHandler(async (req: Request, res: Response) => {
+    const allowedEvents = ['notice_download', 'view', 'search'] as const;
+    const rawEvent = req.body?.eventType;
+    if (!allowedEvents.includes(rawEvent)) {
+      res.status(400).json({ success: false, message: 'Valid eventType is required.' });
+      return;
+    }
+
+    const rightId = typeof req.body?.rightId === 'string' ? req.body.rightId.trim() : '';
+    const category = typeof req.body?.category === 'string' ? req.body.category.trim() : '';
+    const displayQuery = typeof req.body?.query === 'string' ? req.body.query.trim() : (rightId || category);
+    const city = typeof req.body?.city === 'string' ? req.body.city.trim() : '';
+
+    if (displayQuery) {
+      const clientIp = (req.headers['x-forwarded-for'] as string)?.split(',')[0] || req.socket?.remoteAddress || 'unknown';
+      if (shouldRecordTelemetry(clientIp, rawEvent, displayQuery.toLowerCase())) {
+        await RightsTelemetryLogModel.create({
+          eventType: rawEvent,
+          query: displayQuery.toLowerCase(),
+          displayQuery,
+          category,
+          rightId,
+          city,
+          resultCount: 1,
+          isZeroResult: false
+        }).catch(err => console.warn('[publicRightsRoutes] Telemetry endpoint failed:', err));
+      }
+    }
+
+    res.json({ success: true });
   })
 );
 
@@ -184,7 +313,7 @@ router.get(
 
     const target = await StatutoryRightModel.findOne({
       $or: [{ id: slug }, { slug }]
-    }).lean();
+    }).lean<StatutoryRightLean | null>();
 
     if (!target) {
       res.status(404).json({
@@ -192,6 +321,20 @@ router.get(
         message: `Statutory citizen right entry "${slug}" not found in library.`
       });
       return;
+    }
+
+    const clientIp = (req.headers['x-forwarded-for'] as string)?.split(',')[0] || req.socket?.remoteAddress || 'unknown';
+    const rightKey = String(target.id || target.slug || slug).toLowerCase();
+    if (shouldRecordTelemetry(clientIp, 'view', rightKey)) {
+      RightsTelemetryLogModel.create({
+        eventType: 'view',
+        rightId: String(target.id || target.slug || slug),
+        query: rightKey,
+        displayQuery: String(target.title || rightKey),
+        category: String(target.category || ''),
+        resultCount: 1,
+        isZeroResult: false
+      }).catch(err => console.warn('[publicRightsRoutes] Right view telemetry failed:', err));
     }
 
     res.json({

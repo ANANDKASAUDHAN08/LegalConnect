@@ -1,15 +1,74 @@
 import { Router, Request, Response } from 'express';
+import { QueryFilter } from 'mongoose';
 import { asyncHandler } from '../../utils/asyncHandler';
-import StatutoryRightModel from '../../models/StatutoryRight';
+import { resolveAuditActor } from '../../middlewares/auth';
+import StatutoryRightModel, { IStatutoryRight } from '../../models/StatutoryRight';
 import EmergencyScenarioModel from '../../models/EmergencyScenario';
 import DiagnosticCrisisModel from '../../models/DiagnosticCrisis';
-import DiagnosticRuleModel from '../../models/DiagnosticRule';
+import DiagnosticRuleModel, { IDiagnosticRule } from '../../models/DiagnosticRule';
 import ContentEditLogModel from '../../models/ContentEditLog';
 import IngestionLogModel from '../../models/IngestionLog';
+import RightsTelemetryLogModel from '../../models/RightsTelemetryLog';
 import { runLegalPlatformMigration } from '../../utils/legalPlatformMigrator';
 import aiService from '../../services/AiService';
+import { escapeRegex } from '../../utils/escapeRegex';
 
 const router = Router();
+
+const byIdOrMongoId = (field: string, val: string) => {
+  const isObjectId = /^[0-9a-fA-F]{24}$/.test(val);
+  return isObjectId ? { $or: [{ [field]: val }, { _id: val }] } : { [field]: val };
+};
+
+const pickAllowedFields = (
+  raw: Record<string, unknown> | null | undefined,
+  allowed: readonly string[]
+): Record<string, unknown> => {
+  if (!raw || typeof raw !== 'object') return {};
+  const out: Record<string, unknown> = {};
+  for (const key of allowed) {
+    if (raw[key] !== undefined) out[key] = raw[key];
+  }
+  return out;
+};
+
+const ALLOWED_SCENARIO_FIELDS = [
+  'tag', 'label', 'label_hi', 'icon', 'color', 'description', 'description_hi',
+  'subtext', 'subtext_hi', 'badge', 'filterKeywords', 'sortOrder', 'isActive', 'provenance'
+] as const;
+
+const ALLOWED_CRISIS_FIELDS = [
+  'title', 'title_hi', 'icon', 'color', 'summary', 'summary_hi',
+  'sortOrder', 'isActive', 'questions', 'provenance'
+] as const;
+
+const ALLOWED_RULE_FIELDS = [
+  'crisisId', 'title', 'conditions', 'triggerWhen', 'status', 'confidenceScore',
+  'verdictTitle', 'verdictTitle_hi', 'verdictSubtitle', 'verdictSubtitle_hi',
+  'statutoryBasis', 'linkedSections', 'whatToSay', 'whatToSay_hi',
+  'actionItems', 'actionItems_hi', 'helpline', 'helplineName',
+  'relatedRightId', 'isActive', 'provenance'
+] as const;
+
+const ALLOWED_CRISIS_CREATE_FIELDS = [
+  'crisisId', ...ALLOWED_CRISIS_FIELDS
+] as const;
+
+const ALLOWED_RULE_CREATE_FIELDS = [
+  'ruleId', ...ALLOWED_RULE_FIELDS
+] as const;
+
+const ALLOWED_RIGHT_FIELDS = [
+  'title', 'category', 'icon', 'summary', 'statutoryBasis', 'keyProtections',
+  'actionableSteps', 'legalRemedy', 'emergencyHelpline', 'penaltiesForViolation',
+  'frequentlyAskedQuestions', 'tags', 'scenarioTag', 'whatToSay', 'dos', 'donts',
+  'title_hi', 'summary_hi', 'whatToSay_hi', 'dos_hi', 'donts_hi',
+  'verifiedDate', 'verifiedBy', 'provenance', 'isPopular', 'isPublished'
+] as const;
+
+const ALLOWED_RIGHT_CREATE_FIELDS = [
+  'id', 'slug', ...ALLOWED_RIGHT_FIELDS
+] as const;
 
 // ==========================================
 // 1. SPECIFIC / NON-PARAMETERIZED ROUTES
@@ -25,12 +84,12 @@ router.get(
     const search = ((req.query['search'] as string) || '').trim();
     const category = (req.query['category'] as string) || '';
 
-    const filter: any = {};
+    const filter: QueryFilter<IStatutoryRight> = {};
     if (category && category !== 'All') {
       filter.category = category;
     }
     if (search) {
-      const regex = new RegExp(search, 'i');
+      const regex = new RegExp(escapeRegex(search), 'i');
       filter.$or = [
         { title: regex },
         { summary: regex },
@@ -99,12 +158,77 @@ router.post(
 router.get(
   '/rights/analytics',
   asyncHandler(async (_req: Request, res: Response) => {
-    const [total, published, priority, scenariosCount, rights] = await Promise.all([
+    const since = new Date(Date.now() - 30 * 24 * 60 * 60 * 1000);
+
+    const [
+      total,
+      published,
+      priority,
+      scenariosCount,
+      rights,
+      totalSearches,
+      totalNoticeDownloads,
+      telemetryCategoryAgg,
+      topQueryAgg,
+      zeroGapAgg,
+      cityAgg
+    ] = await Promise.all([
       StatutoryRightModel.countDocuments(),
       StatutoryRightModel.countDocuments({ isPublished: true }),
       StatutoryRightModel.countDocuments({ isPopular: true }),
       EmergencyScenarioModel.countDocuments({ isActive: true }),
-      StatutoryRightModel.find({}, 'category scenarioTag title isPopular isPublished').lean()
+      StatutoryRightModel.find({}, 'category scenarioTag title isPopular isPublished').lean(),
+      RightsTelemetryLogModel.countDocuments({
+        createdAt: { $gte: since },
+        eventType: { $in: ['search', 'scenario_view', 'diagnostic_eval'] }
+      }),
+      RightsTelemetryLogModel.countDocuments({
+        createdAt: { $gte: since },
+        eventType: 'notice_download'
+      }),
+      RightsTelemetryLogModel.aggregate([
+        { $match: { createdAt: { $gte: since }, category: { $exists: true, $ne: '' } } },
+        { $group: { _id: '$category', count: { $sum: 1 } } },
+        { $sort: { count: -1 } }
+      ]),
+      RightsTelemetryLogModel.aggregate([
+        {
+          $match: {
+            createdAt: { $gte: since },
+            isZeroResult: false,
+            displayQuery: { $exists: true, $ne: '' },
+            eventType: { $in: ['search', 'view', 'scenario_view', 'diagnostic_eval'] }
+          }
+        },
+        { $group: { _id: '$query', label: { $first: '$displayQuery' }, count: { $sum: 1 } } },
+        { $sort: { count: -1 } },
+        { $limit: 10 }
+      ]),
+      RightsTelemetryLogModel.aggregate([
+        {
+          $match: {
+            createdAt: { $gte: since },
+            isZeroResult: true,
+            query: { $exists: true, $ne: '' }
+          }
+        },
+        {
+          $group: {
+            _id: '$query',
+            label: { $first: '$displayQuery' },
+            category: { $first: '$category' },
+            searches: { $sum: 1 }
+          }
+        },
+        { $sort: { searches: -1 } },
+        { $limit: 10 }
+      ]),
+      RightsTelemetryLogModel.aggregate([
+        { $match: { createdAt: { $gte: since }, city: { $exists: true, $ne: '' } } },
+        { $group: { _id: '$city', searches: { $sum: 1 } } },
+        { $sort: { searches: -1 } },
+        { $limit: 8 }
+      ])
     ]);
 
     const categoryCounts: Record<string, number> = {};
@@ -118,33 +242,54 @@ router.get(
       }
     }
 
-    const topQueriedTopics = [
-      { name: 'Police Stop & BNSS Custody Limits', queries: 1420, trend: '+34%' },
-      { name: 'UPI & Bank Lien Cyber Freeze Contestation', queries: 1190, trend: '+48%' },
-      { name: 'Landlord Utility Cut & Illegal Eviction', queries: 980, trend: '+22%' },
-      { name: 'Traffic Towing & DigiLocker Validation', queries: 870, trend: '+15%' },
-      { name: 'Hospital Emergency Refusal & Dead Body Hold', queries: 740, trend: '+19%' },
-      { name: 'POSH Mandatory ICC & 90-Day Paid Leave', queries: 620, trend: '+28%' },
-      { name: 'DGCA Flight Delay & Luggage Compensation', queries: 590, trend: '+41%' },
-      { name: 'Stray Dog Caregivers & RWA Harassment', queries: 510, trend: '+12%' },
-      { name: 'Senior Citizens Property Gift Deed Revocation', queries: 480, trend: '+30%' }
-    ];
+    interface TopQueryBucket {
+      _id: string;
+      label?: string;
+      count: number;
+    }
+    interface ZeroGapBucket {
+      _id: string;
+      label?: string;
+      category?: string;
+      searches: number;
+    }
+    interface CitySearchBucket {
+      _id: string;
+      searches: number;
+    }
+    interface CategoryCountBucket {
+      _id: string;
+      count: number;
+    }
 
-    const cityStateHeatmap = [
-      { city: 'Delhi NCR', percentage: 28, searches: 3410 },
-      { city: 'Mumbai MMR', percentage: 23, searches: 2800 },
-      { city: 'Bengaluru', percentage: 19, searches: 2310 },
-      { city: 'Hyderabad', percentage: 12, searches: 1460 },
-      { city: 'Kolkata', percentage: 10, searches: 1220 },
-      { city: 'Chennai', percentage: 8, searches: 975 }
-    ];
+    const maxQueryCount = (topQueryAgg[0] as TopQueryBucket | undefined)?.count || 0;
+    const topQueries = (topQueryAgg as TopQueryBucket[]).map(q => ({
+      query: q.label || q._id,
+      count: q.count,
+      pct: maxQueryCount > 0 ? Math.round((q.count / maxQueryCount) * 100) : 0
+    }));
 
-    const uncodifiedSearchGaps = [
-      { topic: 'Gym Membership & Co-working Space No-Refund Clause', searchCount: 142, status: 'Needs Codification' },
-      { topic: 'High-Security Registration Plate (HSRP) Challan Exemption', searchCount: 118, status: 'In Review' },
-      { topic: 'P2P Crypto Seller Tax Lien by Income Tax Dept', searchCount: 96, status: 'Needs Codification' },
-      { topic: 'RERA Delayed Possession Monthly Interest Order', searchCount: 88, status: 'In Review' }
-    ];
+    const uncodifiedGaps = (zeroGapAgg as ZeroGapBucket[]).map(g => ({
+      query: g.label || g._id,
+      category: g.category || 'Uncategorized',
+      searches: g.searches,
+      text: `Citizen search without exact statutory match (${g.searches} queries): "${g.label || g._id}".`
+    }));
+
+    const typedCityAgg = cityAgg as CitySearchBucket[];
+    const totalCitySearches = typedCityAgg.reduce((sum, c) => sum + (c.searches || 0), 0);
+    const cityStateHeatmap = typedCityAgg.map(c => ({
+      city: c._id,
+      searches: c.searches,
+      percentage: totalCitySearches > 0 ? Math.round((c.searches / totalCitySearches) * 100) : 0
+    }));
+
+    const typedCategoryAgg = telemetryCategoryAgg as CategoryCountBucket[];
+    const totalCatEvents = typedCategoryAgg.reduce((sum, c) => sum + (c.count || 0), 0);
+    const topCategory = typedCategoryAgg[0]?._id || null;
+    const topCategoryShare = totalCatEvents > 0 && typedCategoryAgg[0]
+      ? Math.round((typedCategoryAgg[0].count / totalCatEvents) * 100)
+      : 0;
 
     res.json({
       success: true,
@@ -157,9 +302,14 @@ router.get(
         },
         categoryCounts,
         scenarioCounts,
-        topQueriedTopics,
-        cityStateHeatmap,
-        uncodifiedSearchGaps
+        telemetryActive: (totalSearches + totalNoticeDownloads) > 0,
+        totalSearches,
+        topCategory,
+        topCategoryShare,
+        totalNoticeDownloads,
+        topQueries,
+        uncodifiedGaps,
+        cityStateHeatmap
       }
     });
   })
@@ -219,11 +369,16 @@ router.put(
   asyncHandler(async (req: Request, res: Response) => {
     const rawId = req.params['id'];
     const id = (Array.isArray(rawId) ? rawId[0] : (rawId as string)) || '';
-    const isObjectId = /^[0-9a-fA-F]{24}$/.test(id);
+
+    const safeScenarioUpdate = pickAllowedFields(req.body, ALLOWED_SCENARIO_FIELDS);
+    if (Object.keys(safeScenarioUpdate).length === 0) {
+      res.status(400).json({ success: false, message: 'No valid editable fields provided.' });
+      return;
+    }
 
     const updated = await EmergencyScenarioModel.findOneAndUpdate(
-      { $or: [{ tag: id }, { ...(isObjectId ? { _id: id } : {}) }] },
-      { $set: req.body },
+      byIdOrMongoId('tag', id),
+      { $set: safeScenarioUpdate },
       { new: true, runValidators: true }
     );
 
@@ -246,11 +401,8 @@ router.delete(
   asyncHandler(async (req: Request, res: Response) => {
     const rawId = req.params['id'];
     const id = (Array.isArray(rawId) ? rawId[0] : (rawId as string)) || '';
-    const isObjectId = /^[0-9a-fA-F]{24}$/.test(id);
 
-    const deleted = await EmergencyScenarioModel.findOneAndDelete({
-      $or: [{ tag: id }, { ...(isObjectId ? { _id: id } : {}) }]
-    });
+    const deleted = await EmergencyScenarioModel.findOneAndDelete(byIdOrMongoId('tag', id));
 
     if (!deleted) {
       res.status(404).json({ success: false, message: 'Emergency scenario not found.' });
@@ -297,15 +449,16 @@ router.post(
       return;
     }
 
+    const safeCrisis = pickAllowedFields(body, ALLOWED_CRISIS_CREATE_FIELDS);
     const created = await DiagnosticCrisisModel.create({
-      ...body,
+      ...safeCrisis,
       crisisId: cleanId,
-      provenance: body.provenance || {
+      provenance: safeCrisis['provenance'] || {
         sourceType: 'STATUTE',
         authority: 'LegalConnect Directorate',
         referenceUrl: 'https://legalconnect.gov.in',
         lastVerifiedAt: new Date(),
-        reviewedBy: 'LegalConnect Council'
+        reviewedBy: resolveAuditActor(req)
       }
     });
 
@@ -323,11 +476,16 @@ router.put(
   asyncHandler(async (req: Request, res: Response) => {
     const rawId = req.params['id'];
     const id = (Array.isArray(rawId) ? rawId[0] : (rawId as string)) || '';
-    const isObjectId = /^[0-9a-fA-F]{24}$/.test(id);
+
+    const safeCrisisUpdate = pickAllowedFields(req.body, ALLOWED_CRISIS_FIELDS);
+    if (Object.keys(safeCrisisUpdate).length === 0) {
+      res.status(400).json({ success: false, message: 'No valid editable fields provided.' });
+      return;
+    }
 
     const updated = await DiagnosticCrisisModel.findOneAndUpdate(
-      { $or: [{ crisisId: id }, { ...(isObjectId ? { _id: id } : {}) }] },
-      { $set: req.body },
+      byIdOrMongoId('crisisId', id),
+      { $set: safeCrisisUpdate },
       { new: true, runValidators: true }
     );
 
@@ -350,11 +508,8 @@ router.delete(
   asyncHandler(async (req: Request, res: Response) => {
     const rawId = req.params['id'];
     const id = (Array.isArray(rawId) ? rawId[0] : (rawId as string)) || '';
-    const isObjectId = /^[0-9a-fA-F]{24}$/.test(id);
 
-    const deleted = await DiagnosticCrisisModel.findOneAndDelete({
-      $or: [{ crisisId: id }, { ...(isObjectId ? { _id: id } : {}) }]
-    });
+    const deleted = await DiagnosticCrisisModel.findOneAndDelete(byIdOrMongoId('crisisId', id));
 
     if (!deleted) {
       res.status(404).json({ success: false, message: 'Diagnostic crisis not found.' });
@@ -373,7 +528,7 @@ router.get(
   '/rights/rules',
   asyncHandler(async (req: Request, res: Response) => {
     const crisisId = (req.query['crisisId'] as string) || '';
-    const filter: any = {};
+    const filter: QueryFilter<IDiagnosticRule> = {};
     if (crisisId) {
       filter.crisisId = crisisId;
     }
@@ -403,15 +558,16 @@ router.post(
       return;
     }
 
+    const safeRule = pickAllowedFields(body, ALLOWED_RULE_CREATE_FIELDS);
     const created = await DiagnosticRuleModel.create({
-      ...body,
+      ...safeRule,
       ruleId: cleanRuleId,
-      provenance: body.provenance || {
+      provenance: safeRule['provenance'] || {
         sourceType: 'STATUTE',
         authority: 'LegalConnect Directorate',
         referenceUrl: 'https://legalconnect.gov.in',
         lastVerifiedAt: new Date(),
-        reviewedBy: 'LegalConnect Council'
+        reviewedBy: resolveAuditActor(req)
       }
     });
 
@@ -429,11 +585,16 @@ router.put(
   asyncHandler(async (req: Request, res: Response) => {
     const rawId = req.params['id'];
     const id = (Array.isArray(rawId) ? rawId[0] : (rawId as string)) || '';
-    const isObjectId = /^[0-9a-fA-F]{24}$/.test(id);
+
+    const safeRuleUpdate = pickAllowedFields(req.body, ALLOWED_RULE_FIELDS);
+    if (Object.keys(safeRuleUpdate).length === 0) {
+      res.status(400).json({ success: false, message: 'No valid editable fields provided.' });
+      return;
+    }
 
     const updated = await DiagnosticRuleModel.findOneAndUpdate(
-      { $or: [{ ruleId: id }, { ...(isObjectId ? { _id: id } : {}) }] },
-      { $set: req.body },
+      byIdOrMongoId('ruleId', id),
+      { $set: safeRuleUpdate },
       { new: true, runValidators: true }
     );
 
@@ -456,11 +617,8 @@ router.delete(
   asyncHandler(async (req: Request, res: Response) => {
     const rawId = req.params['id'];
     const id = (Array.isArray(rawId) ? rawId[0] : (rawId as string)) || '';
-    const isObjectId = /^[0-9a-fA-F]{24}$/.test(id);
 
-    const deleted = await DiagnosticRuleModel.findOneAndDelete({
-      $or: [{ ruleId: id }, { ...(isObjectId ? { _id: id } : {}) }]
-    });
+    const deleted = await DiagnosticRuleModel.findOneAndDelete(byIdOrMongoId('ruleId', id));
 
     if (!deleted) {
       res.status(404).json({ success: false, message: 'Diagnostic rule not found.' });
@@ -485,11 +643,11 @@ router.patch(
     }
 
     let updatedCount = 0;
-    const adminUser = (req as any).user?.email || (req as any).user?.name || 'admin';
+    const adminUser = resolveAuditActor(req);
 
     for (const item of updates) {
       if (!item.id) continue;
-      const setPayload: any = {};
+      const setPayload: Record<string, unknown> = {};
       if (item.whatToSay !== undefined) setPayload.whatToSay = item.whatToSay;
       if (item.whatToSay_hi !== undefined) setPayload.whatToSay_hi = item.whatToSay_hi;
       if (item.dos !== undefined) setPayload.dos = item.dos;
@@ -513,7 +671,9 @@ router.patch(
           previousValue: null,
           newValue: setPayload,
           changeNote: 'Bulk verbatim scripts & procedures update'
-        }).catch(() => { });
+        }).catch(err => {
+          console.warn('[adminRightsRoutes] Bulk script audit log failed:', err);
+        });
       }
     }
 
@@ -558,16 +718,20 @@ router.get(
 router.post(
   '/rights/import',
   asyncHandler(async (req: Request, res: Response) => {
-    const { rights, scenarios } = req.body;
+    const { rights, scenarios } = req.body || {};
     let rightsImported = 0;
     let scenariosImported = 0;
 
     if (Array.isArray(scenarios)) {
       for (const s of scenarios) {
-        if (!s.tag || !s.label) continue;
+        if (!s || typeof s !== 'object' || !s.tag || !s.label) continue;
+        const cleanTag = String(s.tag).trim().toLowerCase().replace(/[^a-z0-9-]+/g, '-').replace(/(^-|-$)+/g, '');
+        if (!cleanTag) continue;
+        const safeScenario = pickAllowedFields(s as Record<string, unknown>, ALLOWED_SCENARIO_FIELDS);
+        safeScenario['tag'] = cleanTag;
         await EmergencyScenarioModel.updateOne(
-          { tag: s.tag },
-          { $set: s },
+          { tag: cleanTag },
+          { $set: safeScenario },
           { upsert: true }
         );
         scenariosImported++;
@@ -575,14 +739,32 @@ router.post(
     }
 
     if (Array.isArray(rights)) {
+      const actor = resolveAuditActor(req);
+      const editedAt = new Date();
       for (const r of rights) {
-        if (!r.id && !r.slug) continue;
-        const key = r.id || r.slug;
+        if (!r || typeof r !== 'object' || (!r.id && !r.slug)) continue;
+        const key = String(r.id || r.slug).trim();
+        if (!key) continue;
+        const safeRight = pickAllowedFields(r as Record<string, unknown>, ALLOWED_RIGHT_CREATE_FIELDS);
+        safeRight['id'] = String(safeRight['id'] || key).trim();
+        safeRight['slug'] = String(safeRight['slug'] || key).trim();
         await StatutoryRightModel.updateOne(
           { $or: [{ id: key }, { slug: key }] },
-          { $set: r },
+          { $set: safeRight },
           { upsert: true }
         );
+        await ContentEditLogModel.create({
+          entityType: 'StatutoryRight',
+          entityId: key,
+          editedBy: actor,
+          editedAt,
+          fieldChanged: 'bulk_import',
+          previousValue: null,
+          newValue: String(safeRight['title'] || key),
+          changeNote: 'Bulk JSON catalog import'
+        }).catch(err => {
+          console.warn('[adminRightsRoutes] Rights import audit log failed:', err);
+        });
         rightsImported++;
       }
     }
@@ -616,12 +798,20 @@ router.post(
 
     // Auto-generate slug and id if not provided
     const slug =
-      body.slug ||
-      body.title
+      String(body.slug || '').trim() ||
+      String(body.title)
         .toLowerCase()
         .replace(/[^a-z0-9]+/g, '-')
         .replace(/(^-|-$)+/g, '');
-    const id = body.id || slug;
+    const id = String(body.id || '').trim() || slug;
+
+    if (!id || !slug) {
+      res.status(400).json({
+        success: false,
+        message: 'A valid title or identifier slug is required.'
+      });
+      return;
+    }
 
     // Check for duplicate
     const existing = await StatutoryRightModel.findOne({ $or: [{ id }, { slug }] });
@@ -633,15 +823,31 @@ router.post(
       return;
     }
 
+    const actor = resolveAuditActor(req);
+    const safeBody = pickAllowedFields(body, ALLOWED_RIGHT_CREATE_FIELDS);
     const newRight = new StatutoryRightModel({
-      ...body,
+      ...safeBody,
       id,
       slug,
-      verifiedDate: body.verifiedDate || new Date().toISOString().split('T')[0],
-      verifiedBy: body.verifiedBy || 'LegalConnect Directorate'
+      verifiedDate: safeBody['verifiedDate'] || new Date().toISOString().split('T')[0],
+      verifiedBy: safeBody['verifiedBy'] || actor
     });
 
     await newRight.save();
+
+    await ContentEditLogModel.create({
+      entityType: 'StatutoryRight',
+      entityId: newRight.id,
+      editedBy: actor,
+      editedAt: new Date(),
+      fieldChanged: 'created',
+      previousValue: null,
+      newValue: newRight.title,
+      version: 1,
+      changeNote: 'Created statutory citizen right'
+    }).catch(err => {
+      console.warn('[adminRightsRoutes] Right create audit log failed:', err);
+    });
 
     res.status(201).json({
       success: true,
@@ -657,10 +863,7 @@ router.get(
   asyncHandler(async (req: Request, res: Response) => {
     const rawId = req.params['id'];
     const id = (Array.isArray(rawId) ? rawId[0] : (rawId as string)) || '';
-    const isObjectId = /^[0-9a-fA-F]{24}$/.test(id);
-    const right = await StatutoryRightModel.findOne({
-      $or: [{ id }, { ...(isObjectId ? { _id: id } : {}) }]
-    }).lean();
+    const right = await StatutoryRightModel.findOne(byIdOrMongoId('id', id)).lean();
 
     if (!right) {
       res.status(404).json({ success: false, message: 'Statutory right not found.' });
@@ -680,36 +883,34 @@ router.put(
   asyncHandler(async (req: Request, res: Response) => {
     const rawId = req.params['id'];
     const id = (Array.isArray(rawId) ? rawId[0] : (rawId as string)) || '';
-    const isObjectId = /^[0-9a-fA-F]{24}$/.test(id);
     const updatePayload = req.body;
 
-    const existing = await StatutoryRightModel.findOne({
-      $or: [{ id }, { ...(isObjectId ? { _id: id } : {}) }]
-    });
+    const existing = await StatutoryRightModel.findOne(byIdOrMongoId('id', id));
 
     if (!existing) {
       res.status(404).json({ success: false, message: 'Statutory right not found to update.' });
       return;
     }
 
-    // Gap 6: Audit trail logging for content changes
-    const adminUser = (req as any).user?.email || (req as any).user?.name || 'admin';
+    // Audit trail logging for content changes
+    const adminUser = resolveAuditActor(req);
     const fieldsToTrack = [
       'whatToSay', 'whatToSay_hi', 'dos', 'donts', 'dos_hi', 'donts_hi',
       'title', 'title_hi', 'summary', 'summary_hi', 'category', 'scenarioTag'
     ];
     const logs = [];
     const newVersion = (existing.version || 1) + 1;
+    const existingRecord = existing.toObject() as unknown as Record<string, unknown>;
 
     for (const field of fieldsToTrack) {
-      if (updatePayload[field] !== undefined && JSON.stringify(updatePayload[field]) !== JSON.stringify((existing as any)[field])) {
+      if (updatePayload[field] !== undefined && JSON.stringify(updatePayload[field]) !== JSON.stringify(existingRecord[field])) {
         logs.push({
           entityType: 'StatutoryRight',
           entityId: existing.id || id,
           editedBy: adminUser,
           editedAt: new Date(),
           fieldChanged: field,
-          previousValue: (existing as any)[field],
+          previousValue: existingRecord[field],
           newValue: updatePayload[field],
           version: newVersion,
           changeNote: updatePayload.changeNote || 'Administrative editorial update'
@@ -718,13 +919,16 @@ router.put(
     }
 
     if (logs.length > 0) {
-      await ContentEditLogModel.insertMany(logs).catch(() => { });
+      await ContentEditLogModel.insertMany(logs).catch(err => {
+        console.warn('[adminRightsRoutes] Right update audit log failed:', err);
+      });
     }
 
-    updatePayload.version = newVersion;
+    const safeUpdate = pickAllowedFields(updatePayload, ALLOWED_RIGHT_FIELDS);
+    safeUpdate['version'] = logs.length > 0 ? newVersion : (existing.version || 1);
     const updated = await StatutoryRightModel.findOneAndUpdate(
       { _id: existing._id },
-      { $set: updatePayload },
+      { $set: safeUpdate },
       { new: true, runValidators: true }
     );
 
@@ -743,9 +947,12 @@ router.get(
     const rawId = req.params['id'];
     const id = (Array.isArray(rawId) ? rawId[0] : (rawId as string)) || '';
 
+    const right = await StatutoryRightModel.findOne(byIdOrMongoId('id', id), 'id slug').lean<{ id?: string; slug?: string } | null>();
+    const entityIds = Array.from(new Set([right?.id, right?.slug, id].filter((v): v is string => Boolean(v))));
+
     const logs = await ContentEditLogModel.find({
       entityType: 'StatutoryRight',
-      entityId: id
+      entityId: { $in: entityIds }
     }).sort({ editedAt: -1 }).lean();
 
     res.json({
@@ -762,10 +969,7 @@ router.delete(
   asyncHandler(async (req: Request, res: Response) => {
     const rawId = req.params['id'];
     const id = (Array.isArray(rawId) ? rawId[0] : (rawId as string)) || '';
-    const isObjectId = /^[0-9a-fA-F]{24}$/.test(id);
-    const deleted = await StatutoryRightModel.findOneAndDelete({
-      $or: [{ id }, { ...(isObjectId ? { _id: id } : {}) }]
-    });
+    const deleted = await StatutoryRightModel.findOneAndDelete(byIdOrMongoId('id', id));
 
     if (!deleted) {
       res.status(404).json({ success: false, message: 'Statutory right not found to delete.' });
@@ -785,10 +989,7 @@ router.patch(
   asyncHandler(async (req: Request, res: Response) => {
     const rawId = req.params['id'];
     const id = (Array.isArray(rawId) ? rawId[0] : (rawId as string)) || '';
-    const isObjectId = /^[0-9a-fA-F]{24}$/.test(id);
-    const right = await StatutoryRightModel.findOne({
-      $or: [{ id }, { ...(isObjectId ? { _id: id } : {}) }]
-    });
+    const right = await StatutoryRightModel.findOne(byIdOrMongoId('id', id));
 
     if (!right) {
       res.status(404).json({ success: false, message: 'Statutory right not found.' });
@@ -812,10 +1013,7 @@ router.patch(
   asyncHandler(async (req: Request, res: Response) => {
     const rawId = req.params['id'];
     const id = (Array.isArray(rawId) ? rawId[0] : (rawId as string)) || '';
-    const isObjectId = /^[0-9a-fA-F]{24}$/.test(id);
-    const right = await StatutoryRightModel.findOne({
-      $or: [{ id }, { ...(isObjectId ? { _id: id } : {}) }]
-    });
+    const right = await StatutoryRightModel.findOne(byIdOrMongoId('id', id));
 
     if (!right) {
       res.status(404).json({ success: false, message: 'Statutory right not found.' });
