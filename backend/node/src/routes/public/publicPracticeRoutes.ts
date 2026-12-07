@@ -10,6 +10,7 @@ import { escapeRegex } from '../../utils/escapeRegex';
 import { optionalAuth, AuthenticatedRequest } from '../../middlewares/auth';
 import SavedCasePack from '../../models/SavedCasePack';
 import Notification from '../../models/Notification';
+import { waitForCatalogReady } from '../../utils/legalPlatformMigrator';
 import {
   LeanPracticeArea,
   ResolvedBareActSummary,
@@ -98,6 +99,7 @@ function isRateLimited(key: string): boolean {
 // ═══════════════════════════════════════════════════════════════════════════
 
 router.get('/practice-areas', asyncHandler(async (req: Request, res: Response) => {
+  await waitForCatalogReady();
   const [areasFromDb, specMap, heroSummary] = await Promise.all([
     PracticeAreaModel.find({ isPublished: { $ne: false } })
       .sort({ sortOrder: 1, popular: -1, name: 1 })

@@ -11,10 +11,32 @@ import FaqModel from '../../models/Faq';
 import { getCache, setCache } from '../../services/statsService';
 import aiService from '../../services/AiService';
 import { calculateDistance, resolveCityAndStateFromText } from '../../utils/geoUtils';
+import { escapeRegex, sanitizeTextSearchQuery } from '../../utils/escapeRegex';
 import actRegistry from '../../services/actRegistry';
 import { searchAnalyticsLogs } from './publicInfoRoutes';
 
 const router = Router();
+type TextScoreSort = Record<string, 1 | -1 | { $meta: 'textScore' }>;
+
+/**
+ * Runs an indexed `$text` search first, falling back once to a bounded query on error or empty
+ * partial-word/code hits so autocomplete/short-token lookups never produce false zeros.
+ */
+async function queryTextWithFallback<T>(
+  useText: boolean,
+  runText: () => Promise<T[]>,
+  runFallback: () => Promise<T[]>
+): Promise<T[]> {
+  if (useText) {
+    try {
+      const hits = await runText();
+      if (hits.length > 0) return hits;
+    } catch {
+      // Fallback when text index is absent or rebuilding
+    }
+  }
+  return runFallback().catch(() => []);
+}
 
 const transitionMap: Record<string, Record<string, string>> = {
   IPC: {
@@ -53,8 +75,9 @@ router.get('/search', asyncHandler(async (req: Request, res: Response) => {
     }
   }
 
+  const safeTextQuery = sanitizeTextSearchQuery(query) || query;
   const sections = await SectionModel.find(
-    { $text: { $search: query } },
+    { $text: { $search: safeTextQuery } },
     { score: { $meta: "textScore" }, content_blocks: 0, content_blocks_hi: 0 }
   ).sort({ score: { $meta: "textScore" } }).limit(20);
 
@@ -183,9 +206,12 @@ router.get('/search-hub', asyncHandler(async (req: Request, res: Response) => {
     }
   }
 
-  const lawyerFilter: any = { isVerified: true };
-  const queryWords = query.split(/\s+/).filter(w => w.length > 2);
+  const lawyerBaseFilter: any = { isVerified: true };
+  const safeHubText = sanitizeTextSearchQuery(query);
+  const useTextForHub = safeHubText.length >= 3 && /[a-zA-Z\u0900-\u097F]{3,}/.test(safeHubText);
   const expertMatch = query.match(/^expert:([A-Za-z0-9() -]+)$/i);
+  const escapedHubQuery = escapeRegex(query);
+  const partialRegex = new RegExp(escapedHubQuery, 'i');
 
   if (expertMatch) {
     const actForExpert = expertMatch[1].trim().toUpperCase();
@@ -199,22 +225,7 @@ router.get('/search-hub', asyncHandler(async (req: Request, res: Response) => {
     } else if (['DVA', 'DOMESTIC VIOLENCE'].includes(actForExpert)) {
       mappedSpecialization = 'Family Law';
     }
-    lawyerFilter.specializations = { $regex: new RegExp(mappedSpecialization, 'i') };
-  } else {
-    if (queryWords.length > 0) {
-      const regexPatterns = queryWords.map((w: string) => new RegExp(w.replace(/[-\/\\^$*+?.()|[\]{}]/g, '\\$&'), 'i'));
-      lawyerFilter.$or = [
-        { name: { $in: regexPatterns } },
-        { specializations: { $in: regexPatterns } },
-        { bio: { $in: regexPatterns } }
-      ];
-    } else {
-      lawyerFilter.$or = [
-        { name: { $regex: query, $options: 'i' } },
-        { specializations: { $regex: query, $options: 'i' } },
-        { bio: { $regex: query, $options: 'i' } }
-      ];
-    }
+    lawyerBaseFilter.specializations = { $regex: new RegExp(`^${escapeRegex(mappedSpecialization)}`, 'i') };
   }
 
   let resolvedCity = city;
@@ -283,53 +294,68 @@ router.get('/search-hub', asyncHandler(async (req: Request, res: Response) => {
   }
 
   if (city) {
-    lawyerFilter.city = { $regex: new RegExp(cityPattern, 'i') };
+    lawyerBaseFilter.city = { $regex: new RegExp(cityPattern, 'i') };
   }
 
-  const resourceFilter: any = { status: 'approved' };
-  if (queryWords.length > 0) {
-    const regexPatterns = queryWords.map(w => new RegExp(w.replace(/[-\/\\^$*+?.()|[\]{}]/g, '\\$&'), 'i'));
-    resourceFilter.$or = [
-      { name: { $in: regexPatterns } },
-      { address: { $in: regexPatterns } },
-      { categories: { $in: regexPatterns } },
-      { subcategories: { $in: regexPatterns } },
-      { tags: { $in: regexPatterns } }
-    ];
-  } else {
-    resourceFilter.$or = [
-      { name: { $regex: query, $options: 'i' } },
-      { address: { $regex: query, $options: 'i' } },
-      { categories: { $regex: query, $options: 'i' } },
-      { subcategories: { $regex: query, $options: 'i' } },
-      { tags: { $regex: query, $options: 'i' } }
-    ];
-  }
-
+  const resourceBaseFilter: any = { status: 'approved' };
   if (city) {
-    resourceFilter.city = { $regex: new RegExp(cityPattern, 'i') };
+    resourceBaseFilter.city = { $regex: new RegExp(cityPattern, 'i') };
   }
 
   let sectionQuery;
   if (directSection) {
+    const remainingText = sanitizeTextSearchQuery(query.replace(/sec(?:tion)?\s+\d+/i, '')) || safeHubText || query;
     sectionQuery = SectionModel.find(
       {
-        $text: { $search: query.replace(/sec(?:tion)?\s+\d+/i, '').trim() || query },
+        $text: { $search: remainingText },
         _id: { $ne: directSection._id }
       },
       { score: { $meta: "textScore" }, content_blocks: 0, content_blocks_hi: 0 }
-    ).sort({ score: { $meta: "textScore" } }).limit(limit - 1);
+    ).sort({ score: { $meta: "textScore" } }).limit(Math.max(1, limit - 1));
   } else {
     sectionQuery = SectionModel.find(
-      { $text: { $search: query } },
+      { $text: { $search: safeHubText || query } },
       { score: { $meta: "textScore" }, content_blocks: 0, content_blocks_hi: 0 }
     ).sort({ score: { $meta: "textScore" } }).limit(limit);
   }
 
+  const lawyerFallbackFilter = expertMatch
+    ? lawyerBaseFilter
+    : {
+        ...lawyerBaseFilter,
+        $or: [
+          { name: { $regex: partialRegex } },
+          { specializations: { $regex: partialRegex } }
+        ]
+      };
+
+  const resourceFallbackFilter = {
+    ...resourceBaseFilter,
+    $or: [
+      { name: { $regex: partialRegex } },
+      { categories: { $regex: partialRegex } },
+      { tags: { $regex: partialRegex } }
+    ]
+  };
+
   const [sectionsList, lawyers, resources] = await Promise.all([
     sectionQuery,
-    Lawyer.find(lawyerFilter).sort({ rating: -1 }).limit(limit).lean(),
-    LegalResource.find(resourceFilter).limit(limit).lean()
+    queryTextWithFallback(
+      !expertMatch && useTextForHub,
+      () => Lawyer.find({ ...lawyerBaseFilter, $text: { $search: safeHubText } }, { score: { $meta: 'textScore' }, __v: 0 })
+        .sort({ score: { $meta: 'textScore' }, rating: -1 } as TextScoreSort)
+        .limit(limit)
+        .lean(),
+      () => Lawyer.find(lawyerFallbackFilter, { __v: 0 }).sort({ rating: -1 }).limit(limit).lean()
+    ),
+    queryTextWithFallback(
+      useTextForHub,
+      () => LegalResource.find({ ...resourceBaseFilter, $text: { $search: safeHubText } }, { score: { $meta: 'textScore' }, __v: 0 })
+        .sort({ score: { $meta: 'textScore' } } as TextScoreSort)
+        .limit(limit)
+        .lean(),
+      () => LegalResource.find(resourceFallbackFilter, { __v: 0 }).sort({ viewsCount: -1 }).limit(limit).lean()
+    )
   ]);
 
   const sections = directSection ? [directSection].concat(sectionsList) : sectionsList;
@@ -425,35 +451,50 @@ router.get('/search-hub', asyncHandler(async (req: Request, res: Response) => {
     };
   });
 
-  const queryLower = query.toLowerCase();
-  const qRegex = new RegExp(query.replace(/[-\/\\^$*+?.()|[\]{}]/g, '\\$&'), 'i');
-
-  // Concurrently fetch matching FAQs, Judicial Decisions, and Statutory Citizen Rights
+  // Concurrently fetch matching FAQs, Judicial Decisions, and Statutory Citizen Rights via weighted $text + partial/code fallback
   const [dbFaqs, judicialDecisions, citizenRights] = await Promise.all([
-    FaqModel.find({
-      isPublished: true,
-      $or: [{ question: qRegex }, { answer: qRegex }, { badge: qRegex }, { category: qRegex }]
-    }).limit(limit).lean().catch(() => []),
-    JudicialDecisionModel.find({
-      $or: [
-        { title: qRegex },
-        { citation: qRegex },
-        { holding: qRegex },
-        { connectedActs: { $in: [qRegex] } },
-        { connectedSections: { $in: [qRegex] } }
-      ]
-    }).limit(limit).lean().catch(() => []),
-    StatutoryRight.find({
-      isPublished: true,
-      $or: [
-        { title: qRegex },
-        { summary: qRegex },
-        { 'statutoryBasis.actName': qRegex },
-        { 'statutoryBasis.shortAct': qRegex },
-        { 'statutoryBasis.sections': { $in: [qRegex] } },
-        { tags: { $in: [qRegex] } }
-      ]
-    }).limit(limit).lean().catch(() => [])
+    queryTextWithFallback(
+      useTextForHub,
+      () => FaqModel.find({ isPublished: true, $text: { $search: safeHubText } }, { score: { $meta: 'textScore' } })
+        .sort({ score: { $meta: 'textScore' } } as TextScoreSort)
+        .limit(limit)
+        .lean(),
+      () => FaqModel.find({
+        isPublished: true,
+        $or: [{ question: partialRegex }, { badge: partialRegex }, { category: partialRegex }]
+      }).sort({ sortOrder: 1 }).limit(limit).lean()
+    ),
+    queryTextWithFallback(
+      useTextForHub,
+      () => JudicialDecisionModel.find({ $text: { $search: safeHubText } }, { score: { $meta: 'textScore' } })
+        .sort({ score: { $meta: 'textScore' } } as TextScoreSort)
+        .limit(limit)
+        .lean(),
+      () => JudicialDecisionModel.find({
+        $or: [
+          { title: partialRegex },
+          { citation: partialRegex },
+          { connectedActs: { $in: [partialRegex] } },
+          { connectedSections: { $in: [partialRegex] } }
+        ]
+      }).sort({ decisionDate: -1 }).limit(limit).lean()
+    ),
+    queryTextWithFallback(
+      useTextForHub,
+      () => StatutoryRight.find({ isPublished: true, $text: { $search: safeHubText } }, { score: { $meta: 'textScore' } })
+        .sort({ score: { $meta: 'textScore' } } as TextScoreSort)
+        .limit(limit)
+        .lean(),
+      () => StatutoryRight.find({
+        isPublished: true,
+        $or: [
+          { title: partialRegex },
+          { 'statutoryBasis.shortAct': partialRegex },
+          { 'statutoryBasis.sections': { $in: [partialRegex] } },
+          { tags: { $in: [partialRegex] } }
+        ]
+      }).sort({ isPopular: -1 }).limit(limit).lean()
+    )
   ]);
   const matchedFaqs = dbFaqs.map((f: any) => ({
     id: f.faqId || f.id,
@@ -580,16 +621,31 @@ router.get('/search/suggestions', asyncHandler(async (req: Request, res: Respons
     return res.json({ success: true, data: cached, fromCache: true });
   }
 
-  const queryRegex = new RegExp(q.replace(/[-\/\\^$*+?.()|[\]{}]/g, '\\$&'), 'i');
+  const escapedQ = escapeRegex(q);
+  const prefixRegex = new RegExp(`^${escapedQ}`, 'i');
+  const queryRegex = new RegExp(escapedQ, 'i');
 
+  // Typeahead endpoints must match unfinished prefix keystrokes (e.g. "arr", "cust", "cheq")
   const [acts, sections, categories, rights] = await Promise.all([
-    BareAct.find({ $or: [{ shortName: queryRegex }, { actName: queryRegex }] }, 'actName shortName').limit(3).lean(),
-    SectionModel.find({ $or: [{ title: queryRegex }, { section_number: queryRegex }] }, 'actShortName section_number title').limit(4).lean(),
-    HelpCategory.find({ $or: [{ name: queryRegex }, { subcategories: queryRegex }] }, 'name subcategories').limit(2).lean(),
+    BareAct.find({ $or: [{ shortName: prefixRegex }, { actName: queryRegex }] }, 'actName shortName')
+      .maxTimeMS(1500)
+      .limit(3)
+      .lean(),
+    SectionModel.find({ $or: [{ section_number: prefixRegex }, { title: queryRegex }] }, 'actShortName section_number title')
+      .maxTimeMS(1500)
+      .limit(4)
+      .lean(),
+    HelpCategory.find({ $or: [{ name: queryRegex }, { subcategories: queryRegex }] }, 'name subcategories')
+      .maxTimeMS(1500)
+      .limit(2)
+      .lean(),
     StatutoryRight.find({
       isPublished: true,
-      $or: [{ title: queryRegex }, { tags: queryRegex }, { emergencyScenario: queryRegex }]
-    }, 'title category statutoryBasis slug').limit(3).lean()
+      $or: [{ title: queryRegex }, { tags: queryRegex }, { 'statutoryBasis.shortAct': prefixRegex }]
+    }, 'title category statutoryBasis slug')
+      .maxTimeMS(1500)
+      .limit(3)
+      .lean()
   ]);
 
   const suggestions: Array<{ text: string; type: 'law' | 'section' | 'category' | 'topic'; subtitle?: string; route?: string; queryParams?: any }> = [];
@@ -653,27 +709,29 @@ router.get('/mapping/suggestions', asyncHandler(async (req: Request, res: Respon
     return res.json({ success: true, data: cached, fromCache: true });
   }
 
-  const acts = await BareAct.find({}, 'shortName').lean();
+  const registryActs = actRegistry.initialized ? actRegistry.getActDirectory() : [];
+  const acts = registryActs.length > 0 ? registryActs : await BareAct.find({}, 'shortName').lean();
   const supportedActs = acts.length > 0 ? acts.map(a => a.shortName) : ['IPC', 'CrPC', 'IEA', 'BNS', 'BNSS', 'BSA'];
+  const escapedQ = escapeRegex(q);
   const isNumeric = /^\d/.test(q);
 
-  let filter: any;
-  if (isNumeric) {
-    filter = {
-      actShortName: { $in: supportedActs },
-      section_number: { $regex: `^${q}`, $options: 'i' }
-    };
-  } else {
-    filter = {
-      actShortName: { $in: supportedActs },
-      $or: [
-        { title: { $regex: q, $options: 'i' } },
-        { section_number: { $regex: `^${q}`, $options: 'i' } }
-      ]
-    };
-  }
+  const filter = isNumeric
+    ? {
+        actShortName: { $in: supportedActs },
+        section_number: { $regex: `^${escapedQ}`, $options: 'i' }
+      }
+    : {
+        actShortName: { $in: supportedActs },
+        $or: [
+          { section_number: { $regex: `^${escapedQ}`, $options: 'i' } },
+          { title: { $regex: escapedQ, $options: 'i' } }
+        ]
+      };
 
-  const sections = await SectionModel.find(filter, 'actShortName section_number title').limit(12).lean();
+  const sections = await SectionModel.find(filter, 'actShortName section_number title')
+    .maxTimeMS(1500)
+    .limit(12)
+    .lean();
 
   const data = sections.map(s => ({
     act: s.actShortName,

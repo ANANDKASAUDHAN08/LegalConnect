@@ -131,8 +131,8 @@ const SectionSchema = new Schema<ISectionDocument>({
   timestamps: true
 });
 
-// Compound index on Act + Section Number for rapid lookups
-SectionSchema.index({ actShortName: 1, section_number: 1 });
+// Compound unique index on Act + Section Number for rapid O(1) lookups & upserts
+SectionSchema.index({ actShortName: 1, section_number: 1 }, { unique: true });
 
 // Full-Text Search Index on flat Section documents instead of parent acts
 SectionSchema.index({

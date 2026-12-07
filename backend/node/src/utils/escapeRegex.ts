@@ -8,3 +8,14 @@
 export function escapeRegex(str: string): string {
   return str.replace(/[-\/\\^$*+?.()|[\]{}]/g, '\\$&');
 }
+
+/**
+ * Sanitizes user search text before passing to MongoDB `$text` so leading hyphens
+ * (e.g. "e-commerce", "-bail") are never interpreted as boolean negation operators.
+ */
+export function sanitizeTextSearchQuery(str: string): string {
+  return String(str || '')
+    .replace(/(^|\s)-+/g, '$1')
+    .replace(/-/g, ' ')
+    .trim();
+}

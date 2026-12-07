@@ -13,6 +13,7 @@ RUN dotnet publish "CoreApi.csproj" -c Release -o /app/publish /p:UseAppHost=fal
 FROM mcr.microsoft.com/dotnet/aspnet:8.0 AS final
 WORKDIR /app
 COPY --from=build /app/publish .
+COPY --from=build /src/Data/lawyers.seed.json ./Data/lawyers.seed.json
 
 # Render and Cloud Run bind to PORT or 8080
 ENV ASPNETCORE_HTTP_PORTS=8080

@@ -2,14 +2,16 @@ import express from 'express';
 import cors from 'cors';
 import compression from 'compression';
 import dotenv from 'dotenv';
-import { connectDB } from './config/db';
+import mongoose from 'mongoose';
+import { connectDB, reconcileSectionUniqueIndex } from './config/db';
 import { seedFullDatabaseIfEmpty } from './utils/autoSeeder';
-import { runLegalPlatformMigration } from './utils/legalPlatformMigrator';
+import { runLegalPlatformMigration, markCatalogReady } from './utils/legalPlatformMigrator';
 import publicRoutes from './routes/public';
 import lawyerRoutes from './routes/lawyer';
 import adminRoutes from './routes/admin';
 import { errorHandler, notFoundHandler } from './middlewares/errorMiddleware';
 import actRegistry from './services/actRegistry';
+import { closeRedis } from './services/statsService';
 import { seedNotificationsIfEmpty } from './utils/notificationSeeder';
 
 dotenv.config();
@@ -84,22 +86,69 @@ app.use(errorHandler);
 
 // Start Server — bind port immediately, then initialize DB & registry in background
 const startServer = () => {
-  app.listen(PORT, () => {
+  const server = app.listen(PORT, () => {
     console.log(`Server running on port ${PORT}`);
 
-    // Connect to database, seed, and initialize ActRegistry asynchronously
+    // Keep HTTP sockets alive longer than Render/Cloud Run proxy idle timeouts (60s) to prevent 502 resets
+    server.keepAliveTimeout = 65_000;
+    server.headersTimeout = 66_000;
+
+    // Connect to DB, run fast catalog migrations first (so public routes never serve empty
+    // catalogs during cold boot), then finish heavy BareAct corpus & registry initialization.
     connectDB()
-      .then(() => seedFullDatabaseIfEmpty())
       .then(() => runLegalPlatformMigration())
-      .then(() => seedNotificationsIfEmpty())
-      .then(() => actRegistry.initialize())
+      .then(
+        () => { markCatalogReady(); },
+        (err) => {
+          markCatalogReady();
+          throw err;
+        }
+      )
+      .then(() => reconcileSectionUniqueIndex(mongoose.connection))
+      .then(() => seedFullDatabaseIfEmpty())
+      .then(() => Promise.all([
+        seedNotificationsIfEmpty(),
+        actRegistry.initialize()
+      ]))
       .then(() => {
         console.log('✅ Database initialization, legal platform migration, and ActRegistry loading completed.');
       })
       .catch((err) => {
+        markCatalogReady();
         console.error('❌ Background initialization error:', err);
       });
   });
+
+  // Graceful shutdown for Render / Docker zero-downtime restarts
+  let isShuttingDown = false;
+  const shutdown = async (signal: string) => {
+    if (isShuttingDown) return;
+    isShuttingDown = true;
+    console.log(`🛑 Received ${signal}. Closing HTTP server and database connections...`);
+
+    const forceExitTimer = setTimeout(() => {
+      console.error('⏱️ Graceful shutdown timed out after 10s; forcing exit.');
+      process.exit(1);
+    }, 10_000);
+    forceExitTimer.unref?.();
+
+    server.close(async () => {
+      try {
+        await Promise.allSettled([
+          mongoose.disconnect(),
+          closeRedis()
+        ]);
+        console.log('✅ HTTP server, MongoDB, and Redis connections closed cleanly.');
+        process.exit(0);
+      } catch (err) {
+        console.error('❌ Error during graceful teardown:', err);
+        process.exit(1);
+      }
+    });
+  };
+
+  process.on('SIGTERM', () => { void shutdown('SIGTERM'); });
+  process.on('SIGINT', () => { void shutdown('SIGINT'); });
 };
 
 startServer();

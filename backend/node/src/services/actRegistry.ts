@@ -9,6 +9,7 @@
  */
 
 import BareAct from '../models/BareAct';
+import { publishCacheInvalidation, subscribeCacheInvalidation } from './statsService';
 import {
   normalizeActInfo,
   classifyActCategory,
@@ -115,6 +116,7 @@ class ActRegistryService {
   /** Initialization state */
   private _initialized = false;
   private _initPromise: Promise<void> | null = null;
+  private _subscribedInvalidation = false;
 
   get initialized(): boolean {
     return this._initialized;
@@ -126,6 +128,14 @@ class ActRegistryService {
    * Idempotent — safe to call multiple times.
    */
   async initialize(): Promise<void> {
+    if (!this._subscribedInvalidation) {
+      this._subscribedInvalidation = true;
+      subscribeCacheInvalidation('legal:invalidate:act-registry', () => {
+        this._initialized = false;
+        this._initPromise = null;
+        void this.initialize();
+      });
+    }
     if (this._initPromise) return this._initPromise;
 
     this._initPromise = this._loadFromDatabase();
@@ -137,10 +147,49 @@ class ActRegistryService {
     console.log('🔄 ActRegistry: Loading acts from database...');
 
     try {
-      const acts = await BareAct.find(
-        {},
-        'actName shortName year description chapters hierarchical_id act_code category legacy_short_names updatedAt'
-      ).lean();
+      // Compute chapter/section counts on MongoDB so heavy chapter subdocuments are never hydrated in Node RAM
+      interface BareActProjection {
+        _id: unknown;
+        actName?: string;
+        name?: string;
+        title?: string;
+        shortName?: string;
+        year: number;
+        description?: string;
+        hierarchical_id?: string;
+        act_code?: string;
+        category?: string;
+        legacy_short_names?: string[];
+        updatedAt?: Date | string;
+        chapterCount?: number;
+        sectionCount?: number;
+      }
+
+      const acts = await BareAct.aggregate<BareActProjection>([
+        {
+          $project: {
+            actName: 1,
+            name: 1,
+            title: 1,
+            shortName: 1,
+            year: 1,
+            description: 1,
+            hierarchical_id: 1,
+            act_code: 1,
+            category: 1,
+            legacy_short_names: 1,
+            updatedAt: 1,
+            chapterCount: { $size: { $ifNull: ['$chapters', []] } },
+            sectionCount: {
+              $reduce: {
+                input: { $ifNull: ['$chapters', []] },
+                initialValue: 0,
+                in: { $add: ['$$value', { $size: { $ifNull: ['$$this.sections', []] } }] }
+              }
+            }
+          }
+        }
+      ]);
 
       // Build reverse alias map from SHORT_NAME_MAP
       const reverseAliasMap = buildReverseAliasMap();
@@ -153,7 +202,7 @@ class ActRegistryService {
       this.directory = [];
 
       for (const act of acts) {
-        const rawTitle = (act as any).actName || (act as any).name || (act as any).title || '';
+        const rawTitle = act.actName || act.name || act.title || '';
         const rawShortName = act.shortName || '';
         const year = act.year;
 
@@ -168,18 +217,13 @@ class ActRegistryService {
         const category = classifyActCategory(norm.actName);
 
         // Generate hierarchical ID
-        const hId = (act as any).hierarchical_id || generateHierarchicalId(cleanShort, year, category);
+        const hId = act.hierarchical_id || generateHierarchicalId(cleanShort, year, category);
 
-        // Count chapters and sections
-        const chapters = (act as any).chapters || [];
-        const chapterCount = chapters.length;
-        const sectionCount = chapters.reduce(
-          (sum: number, ch: any) => sum + (ch.sections ? ch.sections.length : 0),
-          0
-        );
+        const chapterCount = act.chapterCount ?? 0;
+        const sectionCount = act.sectionCount ?? 0;
 
         // Build legacy short names list
-        const legacyNames: string[] = (act as any).legacy_short_names || [];
+        const legacyNames: string[] = Array.isArray(act.legacy_short_names) ? [...act.legacy_short_names] : [];
         if (norm.shortName && norm.shortName.toUpperCase() !== cleanShort) {
           if (!legacyNames.includes(norm.shortName)) {
             legacyNames.push(norm.shortName);
@@ -205,7 +249,7 @@ class ActRegistryService {
           legacy_short_names: legacyNames,
           chapterCount,
           sectionCount,
-          updatedAt: (act as any).updatedAt ? String((act as any).updatedAt) : undefined
+          updatedAt: act.updatedAt ? String(act.updatedAt) : undefined
         };
 
         // Collision protection: keep richer act if duplicate primary key exists
@@ -323,6 +367,7 @@ class ActRegistryService {
     this._initialized = false;
     this._initPromise = null;
     await this.initialize();
+    void publishCacheInvalidation('legal:invalidate:act-registry');
   }
 }
 

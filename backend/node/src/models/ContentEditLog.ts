@@ -34,5 +34,7 @@ const ContentEditLogSchema = new Schema<IContentEditLog>(
   { timestamps: true }
 );
 
+ContentEditLogSchema.index({ entityType: 1, entityId: 1, editedAt: -1 });
+
 export default mongoose.models.ContentEditLog ||
   mongoose.model<IContentEditLog>('ContentEditLog', ContentEditLogSchema);

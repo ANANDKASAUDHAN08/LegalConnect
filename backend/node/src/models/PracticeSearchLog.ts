@@ -10,12 +10,14 @@ export interface IPracticeSearchLog extends Document {
 
 const PracticeSearchLogSchema = new Schema<IPracticeSearchLog>(
   {
-    query: { type: String, required: true, index: true },
+    query: { type: String, required: true, unique: true, trim: true, lowercase: true },
     count: { type: Number, default: 1 },
     lastSeen: { type: Date, default: Date.now }
   },
   { timestamps: true }
 );
+
+PracticeSearchLogSchema.index({ count: -1, lastSeen: -1 });
 
 export default mongoose.models['PracticeSearchLog'] ||
   mongoose.model<IPracticeSearchLog>('PracticeSearchLog', PracticeSearchLogSchema);

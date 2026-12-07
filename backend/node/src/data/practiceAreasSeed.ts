@@ -8,6 +8,7 @@ export interface PracticeAreaSeedItem {
   relevantActs: string[];
   typicalForums: string[];
   popular?: boolean;
+  sortOrder?: number;
 }
 
 export const practiceAreasSeedCatalog: PracticeAreaSeedItem[] = [
@@ -197,5 +198,125 @@ export const practiceAreasSeedCatalog: PracticeAreaSeedItem[] = [
     relevantActs: ['Constitution of India (Articles 32 & 226)'],
     typicalForums: ['High Court', 'Supreme Court of India'],
     popular: false
+  },
+  {
+    id: 'corporate-law',
+    name: 'Corporate Law & Governance',
+    icon: 'briefcase',
+    category: 'Corporate & Commercial',
+    description: 'Counseling companies and boards on statutory compliance, shareholder agreements, corporate restructuring, and regulatory disclosures.',
+    subfields: ['Company Incorporation', 'Shareholder Disputes', 'Director Liabilities', 'Board Governance'],
+    relevantActs: ['Companies Act 2013', 'SEBI Regulations', 'FEMA 1999'],
+    typicalForums: ['NCLT', 'NCLAT', 'High Court'],
+    popular: true,
+    sortOrder: 8
+  },
+  {
+    id: 'mergers-acquisitions',
+    name: 'Mergers & Acquisitions (M&A)',
+    icon: 'award',
+    category: 'Corporate & Commercial',
+    description: 'Structuring corporate sales, statutory consolidations, due diligence investigations, asset acquisitions, and antitrust regulatory clearances.',
+    subfields: ['Due Diligence', 'Share Purchase Agreements (SPA)', 'Competition Commission Approvals', 'Joint Ventures'],
+    relevantActs: ['Companies Act 2013', 'Competition Act 2002'],
+    typicalForums: ['NCLT', 'Competition Commission of India (CCI)'],
+    popular: false,
+    sortOrder: 21
+  },
+  {
+    id: 'family-law',
+    name: 'Family Law & Domestic Relations',
+    icon: 'users',
+    category: 'Personal & Family Relations',
+    description: 'Holistic handling of sensitive matrimonial matters, personal law rights, mutual consent separations, and division of joint matrimonial assets.',
+    subfields: ['Mutual Consent Divorce', 'Contested Divorce', 'Alimony & Maintenance', 'Restitution of Conjugal Rights'],
+    relevantActs: ['Hindu Marriage Act 1955', 'Special Marriage Act 1954', 'Indian Divorce Act 1869'],
+    typicalForums: ['Family Court', 'High Court'],
+    popular: true,
+    sortOrder: 13
+  },
+  {
+    id: 'child-custody',
+    name: 'Child Custody & Guardianship',
+    icon: 'heart',
+    category: 'Personal & Family Relations',
+    description: 'Resolving disputes concerning legal guardianship, physical custody, visitation arrangements, and child maintenance with paramount child welfare focus.',
+    subfields: ['Visitation Schedules', 'Interim Custody Orders', 'Guardianship Petitions', 'Child Support'],
+    relevantActs: ['Guardians and Wards Act 1890', 'Hindu Minority and Guardianship Act 1956'],
+    typicalForums: ['Family Court', 'District Court'],
+    popular: true,
+    sortOrder: 4
+  },
+  {
+    id: 'right-to-information',
+    name: 'Right to Information (RTI)',
+    icon: 'info',
+    category: 'Public & Consumer Rights',
+    description: 'Filing statutory RTI requests, first appeals, and second appeals to mandate transparency and accountability from government authorities.',
+    subfields: ['RTI Drafting', 'First Appeals to FAA', 'Second Appeals to CIC/SIC', 'Penalty Proceedings'],
+    relevantActs: ['Right to Information Act 2005'],
+    typicalForums: ['Public Authorities', 'State Information Commission', 'Central Information Commission'],
+    popular: false,
+    sortOrder: 26
+  },
+  {
+    id: 'labour-law',
+    name: 'Labour & Industrial Law',
+    icon: 'briefcase',
+    category: 'Employment & Labor',
+    description: 'Navigating employer-employee relationships, trade union disputes, wage compliance, workplace safety standards, and factory statutory regulations.',
+    subfields: ['Industrial Disputes', 'Trade Union Matters', 'Factory Act Compliance', 'Contract Labour Regulation'],
+    relevantActs: ['Industrial Disputes Act 1947', 'Code on Wages 2019', 'Occupational Safety Code 2020'],
+    typicalForums: ['Labour Court', 'Industrial Tribunal', 'High Court'],
+    popular: true,
+    sortOrder: 18
+  },
+  {
+    id: 'employment-disputes',
+    name: 'Employment Contracts & Severance',
+    icon: 'user-check',
+    category: 'Employment & Labor',
+    description: 'Advising professionals and corporates on wrongful terminations, non-compete covenants, severance agreements, and POSH workplace harassment inquiries.',
+    subfields: ['Wrongful Termination', 'POSH Act Inquiries', 'Non-Compete Enforceability', 'Gratuity & PF Recovery'],
+    relevantActs: ['POSH Act 2013', 'Payment of Gratuity Act 1972', 'Indian Contract Act 1872'],
+    typicalForums: ['Labour Commissioner', 'Internal Committee (IC)', 'Civil Court'],
+    popular: true,
+    sortOrder: 12
+  },
+  {
+    id: 'data-privacy',
+    name: 'Data Privacy & DPDP Compliance',
+    icon: 'shield-check',
+    category: 'Technology & Privacy',
+    description: 'Guiding enterprises on compliance with the Digital Personal Data Protection Act 2023, cross-border data transfers, and breach response.',
+    subfields: ['DPDP Act Audits', 'Privacy Policies & Consents', 'DPO Advisory', 'Data Breach Handling'],
+    relevantActs: ['Digital Personal Data Protection Act 2023', 'IT Act 2000'],
+    typicalForums: ['Data Protection Board of India (DPBI)', 'TDSAT'],
+    popular: true,
+    sortOrder: 11
+  },
+  {
+    id: 'tax-law',
+    name: 'Tax Law & Direct Taxation',
+    icon: 'file-text',
+    category: 'Taxation & Revenue',
+    description: 'Advising individuals and corporations on income tax assessments, scrutiny notices, search & seizure proceedings, and ITAT appeals.',
+    subfields: ['Income Tax Appeals', 'Scrutiny Notices', 'Tax Evasion Defense', 'Transfer Pricing'],
+    relevantActs: ['Income Tax Act 1961', 'Finance Acts'],
+    typicalForums: ['CIT (Appeals)', 'Income Tax Appellate Tribunal (ITAT)', 'High Court'],
+    popular: true,
+    sortOrder: 27
+  },
+  {
+    id: 'gst-indirect-tax',
+    name: 'GST & Indirect Taxes',
+    icon: 'layout',
+    category: 'Taxation & Revenue',
+    description: 'Resolving disputes concerning Goods and Services Tax, input tax credit denials, GST audits, show-cause notices, and customs classifications.',
+    subfields: ['Input Tax Credit (ITC)', 'GST Show Cause Notices', 'Customs Duty Inquiries', 'Appellate Litigation'],
+    relevantActs: ['Central Goods and Services Tax (CGST) Act 2017', 'Customs Act 1962'],
+    typicalForums: ['GST Appellate Authority', 'GSTAT', 'High Court'],
+    popular: true,
+    sortOrder: 14
   }
 ];

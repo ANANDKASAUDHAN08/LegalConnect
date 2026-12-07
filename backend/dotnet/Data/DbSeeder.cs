@@ -49,16 +49,20 @@ namespace CoreApi.Data
             }
             catch { }
 
-            // Activate all existing users whose IsActive default was set to false by EF migration
-            var deactivatedUsers = context.Users.Where(u => !u.IsActive).ToList();
-            if (deactivatedUsers.Any())
+            // Only run legacy IsActive repair when explicitly requested via env var so
+            // admin-deactivated accounts are never re-activated automatically on restarts.
+            if (string.Equals(Environment.GetEnvironmentVariable("REPAIR_LEGACY_INACTIVE_USERS"), "true", StringComparison.OrdinalIgnoreCase))
             {
-                foreach (var u in deactivatedUsers)
+                var deactivatedUsers = context.Users.Where(u => !u.IsActive).ToList();
+                if (deactivatedUsers.Any())
                 {
-                    u.IsActive = true;
+                    foreach (var u in deactivatedUsers)
+                    {
+                        u.IsActive = true;
+                    }
+                    context.SaveChanges();
+                    Console.WriteLine($"✅ Repaired {deactivatedUsers.Count} legacy inactive user(s) via REPAIR_LEGACY_INACTIVE_USERS.");
                 }
-                context.SaveChanges();
-                Console.WriteLine($"✅ Auto-activated {deactivatedUsers.Count} existing users.");
             }
 
             // Ensure Admin user is seeded and hash is synchronized
@@ -120,6 +124,8 @@ namespace CoreApi.Data
             {
                 var paths = new[]
                 {
+                    Path.Combine(AppContext.BaseDirectory, "Data", "lawyers.seed.json"),
+                    Path.Combine(AppContext.BaseDirectory, "lawyers.seed.json"),
                     Path.Combine(Directory.GetCurrentDirectory(), "..", "node", "src", "data", "lawyers.seed.json"),
                     Path.Combine(Directory.GetCurrentDirectory(), "lawyers.seed.json"),
                     "../node/src/data/lawyers.seed.json"
@@ -146,94 +152,103 @@ namespace CoreApi.Data
                     var lawyers = JsonSerializer.Deserialize<List<SeedLawyerDto>>(jsonContent);
                     if (lawyers != null && lawyers.Any())
                     {
+                        var isProd = string.Equals(Environment.GetEnvironmentVariable("ASPNETCORE_ENVIRONMENT"), "Production", StringComparison.OrdinalIgnoreCase);
+                        var seedLawyerPassword = Environment.GetEnvironmentVariable("SEED_LAWYER_PASSWORD");
                         bool changed = false;
+
                         foreach (var l in lawyers)
                         {
                             var user = context.Users.FirstOrDefault(u => u.Email == l.email);
                             if (user == null)
                             {
+                                if (isProd && string.IsNullOrWhiteSpace(seedLawyerPassword))
+                                {
+                                    // Never create production accounts with hardcoded fallback passwords
+                                    continue;
+                                }
+
                                 user = new User
                                 {
                                     FullName = l.name,
                                     Email = l.email,
-                                    PasswordHash = BCrypt.Net.BCrypt.HashPassword("password123"),
+                                    PasswordHash = BCrypt.Net.BCrypt.HashPassword(string.IsNullOrWhiteSpace(seedLawyerPassword) ? "password123" : seedLawyerPassword),
                                     Role = "Lawyer",
                                     IsEmailVerified = true,
                                     IsPhoneVerified = true,
+                                    IsActive = true,
+                                    MustChangePassword = true,
                                     Phone = l.phone,
                                     CreatedAt = DateTime.UtcNow
                                 };
                                 context.Users.Add(user);
                                 context.SaveChanges();
+                                changed = true;
                             }
 
                             var profile = context.LawyerProfiles.FirstOrDefault(p => p.UserId == user.Id);
                             if (profile == null)
                             {
+                                // Only populate profile defaults on initial insert; never clobber live edits on restarts
                                 profile = new LawyerProfile
                                 {
                                     UserId = user.Id,
                                     BarCouncilNumber = "BCI/SEED/" + user.Id,
+                                    Specialization = string.Join(", ", l.specializations),
+                                    ExperienceYears = l.experience,
+                                    City = l.city,
+                                    Bio = l.bio,
+                                    Phone = string.IsNullOrEmpty(l.phone) ? (user.Phone ?? "") : l.phone,
+                                    ConsultationFee = l.consultationFee,
+                                    InPersonFee = l.inPersonFee,
+                                    CasesCompleted = l.casesCompleted,
+                                    SuccessRate = l.successRate,
+                                    OfficeAddress = $"Suite {100 + user.Id}, Legal Chambers, High Court Road",
+                                    Education = "LL.B., National Law School",
+                                    LanguagesSpoken = "English, Hindi",
+                                    IsAvailable = true,
+                                    IsVerified = true,
+                                    ActiveCourts = string.Join(", ", l.activeCourts),
+                                    ResponseTime = l.responseTime,
                                     UpdatedAt = DateTime.UtcNow
                                 };
-                                context.LawyerProfiles.Add(profile);
-                            }
 
-                            // Always update/repair fields with seed data if they are empty or default
-                            profile.Specialization = string.Join(", ", l.specializations);
-                            profile.ExperienceYears = l.experience;
-                            profile.City = l.city;
-                            profile.Bio = l.bio;
-                            profile.Phone = string.IsNullOrEmpty(l.phone) ? (user.Phone ?? "") : l.phone;
-                            profile.ConsultationFee = l.consultationFee;
-                            profile.InPersonFee = l.inPersonFee;
-                            profile.CasesCompleted = l.casesCompleted;
-                            profile.SuccessRate = l.successRate;
-                            profile.OfficeAddress = $"Suite {100 + user.Id}, Legal Chambers, High Court Road";
-                            profile.Education = "LL.B., National Law School";
-                            profile.LanguagesSpoken = "English, Hindi";
-                            profile.IsAvailable = true;
-                            profile.IsVerified = true;
-
-                            // Premium fields
-                            profile.ActiveCourts = string.Join(", ", l.activeCourts);
-                            profile.ResponseTime = l.responseTime;
-
-                            if (l.workingHours != null)
-                            {
-                                try
+                                if (l.workingHours != null)
                                 {
-                                    if (l.workingHours is JsonElement je)
+                                    try
                                     {
-                                        var days = je.GetProperty("days").GetString();
-                                        var hours = je.GetProperty("hours").GetString();
-                                        profile.WorkingHours = $"{days}: {hours}";
+                                        if (l.workingHours is JsonElement je)
+                                        {
+                                            var days = je.GetProperty("days").GetString();
+                                            var hours = je.GetProperty("hours").GetString();
+                                            profile.WorkingHours = $"{days}: {hours}";
+                                        }
+                                    }
+                                    catch
+                                    {
+                                        profile.WorkingHours = "Mon - Fri: 9:00 AM - 6:00 PM";
                                     }
                                 }
-                                catch
-                                {
-                                    profile.WorkingHours = "Mon - Fri: 9:00 AM - 6:00 PM";
-                                }
+
+                                if (l.socialLinks != null)
+                                    profile.SocialLinksJson = JsonSerializer.Serialize(l.socialLinks);
+                                if (l.faqs != null)
+                                    profile.FaqsJson = JsonSerializer.Serialize(l.faqs);
+                                if (l.accolades != null)
+                                    profile.AccoladesJson = JsonSerializer.Serialize(l.accolades);
+                                if (l.casesList != null)
+                                    profile.CasesJson = JsonSerializer.Serialize(l.casesList);
+                                if (l.availableTimeSlots != null)
+                                    profile.TimeSlotsJson = JsonSerializer.Serialize(l.availableTimeSlots);
+
+                                context.LawyerProfiles.Add(profile);
+                                changed = true;
                             }
-
-                            if (l.socialLinks != null)
-                                profile.SocialLinksJson = JsonSerializer.Serialize(l.socialLinks);
-                            if (l.faqs != null)
-                                profile.FaqsJson = JsonSerializer.Serialize(l.faqs);
-                            if (l.accolades != null)
-                                profile.AccoladesJson = JsonSerializer.Serialize(l.accolades);
-                            if (l.casesList != null)
-                                profile.CasesJson = JsonSerializer.Serialize(l.casesList);
-                            if (l.availableTimeSlots != null)
-                                profile.TimeSlotsJson = JsonSerializer.Serialize(l.availableTimeSlots);
-
-                            changed = true;
                         }
 
                         if (changed)
                         {
                             context.SaveChanges();
-                            Console.WriteLine("SQL Server database populated/updated with rich mock data from lawyers.seed.json.");
+                            Console.WriteLine("SQL database synchronized with new seed lawyer profiles.");
                         }
                     }
                 }

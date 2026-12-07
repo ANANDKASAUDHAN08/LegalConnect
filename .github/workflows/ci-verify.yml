@@ -1,0 +1,64 @@
+name: CI Verification Suite
+
+on:
+  push:
+    branches:
+      - main
+  pull_request:
+    branches:
+      - main
+
+jobs:
+  verify-node-backend:
+    name: Verify Node Backend (tsc + build + unit tests)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+          cache: 'npm'
+          cache-dependency-path: 'backend/node/package-lock.json'
+      - name: Install dependencies
+        working-directory: backend/node
+        run: npm ci --include=dev
+      - name: TypeScript type-check & build
+        working-directory: backend/node
+        run: npx tsc --noEmit && npm run build
+      - name: Run Node unit test suite
+        working-directory: backend/node
+        run: npm run test:unit
+
+  verify-dotnet-backend:
+    name: Verify .NET Backend Build
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '8.0.x'
+      - name: Verify lawyers.seed.json parity between Node and .NET
+        run: cmp -s backend/node/src/data/lawyers.seed.json backend/dotnet/Data/lawyers.seed.json
+      - name: Restore & Build .NET CoreApi
+        working-directory: backend/dotnet
+        run: dotnet restore CoreApi.csproj && dotnet build CoreApi.csproj --configuration Release --no-restore
+
+  verify-angular-apps:
+    name: Verify Admin & Frontend TypeScript Builds
+    runs-on: ubuntu-latest
+    strategy:
+      matrix:
+        app: [admin, frontend]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+          cache: 'npm'
+          cache-dependency-path: '${{ matrix.app }}/package-lock.json'
+      - name: Install dependencies
+        working-directory: ${{ matrix.app }}
+        run: npm ci
+      - name: TypeScript type-check
+        working-directory: ${{ matrix.app }}
+        run: npx tsc --noEmit -p tsconfig.app.json

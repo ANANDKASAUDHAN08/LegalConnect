@@ -94,6 +94,8 @@ const PracticeAreaSchema = new Schema<IPracticeArea>(
   { timestamps: true }
 );
 
+PracticeAreaSchema.index({ isPublished: 1, sortOrder: 1, popular: -1, name: 1 });
+
 PracticeAreaSchema.index(
   {
     name: 'text',

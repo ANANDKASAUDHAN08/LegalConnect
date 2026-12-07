@@ -263,5 +263,6 @@ LegalResourceSchema.index({ isStateAuthority: 1 });
 LegalResourceSchema.index({ isNationalAuthority: 1 });
 LegalResourceSchema.index({ 'facilities.hasEfiling': 1 });
 LegalResourceSchema.index({ 'facilities.hasLADCS': 1 });
+LegalResourceSchema.index({ 'coordinates.lat': 1, 'coordinates.lng': 1 });
 
 export default mongoose.model<ILegalResource>('LegalResource', LegalResourceSchema);

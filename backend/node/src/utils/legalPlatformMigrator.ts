@@ -9,6 +9,7 @@ import FaqModel from '../models/Faq';
 import JudicialDecisionModel from '../models/JudicialDecision';
 import LegalTemplateModel from '../models/LegalTemplate';
 import IngestionLogModel from '../models/IngestionLog';
+import { releaseSeedLease, tryAcquireSeedLease } from '../models/SeedManifest';
 import { invalidatePracticeAreaCache } from '../services/practiceAreaService';
 
 import { statutoryRightsCatalog } from '../data/statutoryRightsCatalog';
@@ -16,10 +17,41 @@ import { DEFAULT_SCENARIOS } from '../data/defaultScenarios';
 import { DEFAULT_DIAGNOSTIC_CRISES } from '../data/defaultDiagnostics';
 import { practiceAreasSeedCatalog } from '../data/practiceAreasSeed';
 import { defaultLegalTemplates } from '../data/defaultLegalTemplates';
+import { DEFAULT_PRACTICE_AREA_ALIASES } from '../data/defaultPracticeAliases';
 import { faqs } from '../routes/public/publicInfoRoutes';
 
 function hashString(val: string): string {
   return crypto.createHash('sha256').update(val).digest('hex');
+}
+
+let catalogReady = false;
+let resolveCatalogReady: (() => void) | null = null;
+const catalogReadyPromise = new Promise<void>(resolve => {
+  resolveCatalogReady = resolve;
+});
+
+/** Marks initial boot catalog migration as settled so waiting routes can proceed immediately. */
+export function markCatalogReady(): void {
+  catalogReady = true;
+  resolveCatalogReady?.();
+  resolveCatalogReady = null;
+}
+
+/**
+ * Awaits boot catalog seeding on cold start (bounded by timeoutMs so routes never hang
+ * indefinitely if MongoDB initialization fails).
+ */
+export async function waitForCatalogReady(timeoutMs = 8000): Promise<void> {
+  if (catalogReady) return;
+  let timer: NodeJS.Timeout | undefined;
+  await Promise.race([
+    catalogReadyPromise,
+    new Promise<void>(resolve => {
+      timer = setTimeout(resolve, timeoutMs);
+      timer.unref?.();
+    })
+  ]);
+  if (timer) clearTimeout(timer);
 }
 
 export interface MigrationResult {
@@ -134,9 +166,19 @@ async function syncCatalogCollection<T>(opts: {
 
 export async function runLegalPlatformMigration(force: boolean = false): Promise<MigrationResult> {
   const startTime = Date.now();
-  if (force) {
-    console.log('🔄 Running forced LegalConnect Full Platform Data Migration...');
+  const leaseOwner = `migrator-${process.pid}-${startTime}`;
+  const leaseKey = '__lease__:legalPlatformMigrator';
+  const acquired = force ? true : await tryAcquireSeedLease(leaseKey, leaseOwner, 60_000);
+
+  if (!acquired) {
+    console.log('⏳ Another instance is currently running catalog migration; waiting briefly before verifying counts...');
+    await new Promise(resolve => setTimeout(resolve, 2500));
   }
+
+  try {
+    if (force) {
+      console.log('🔄 Running forced LegalConnect Full Platform Data Migration...');
+    }
 
   // 1. Statutory Rights Migration (additive on boot; preserves admin edits)
   const rightsResult = await syncCatalogCollection({
@@ -565,9 +607,10 @@ export async function runLegalPlatformMigration(force: boolean = false): Promise
     forceOverwrite: force,
     preserveExistingOnForce: true,
     onSynced: () => invalidatePracticeAreaCache(),
-    buildDocument: pa => ({
+    buildDocument: (pa, idx) => ({
       ...pa,
-      aliases: [],
+      aliases: DEFAULT_PRACTICE_AREA_ALIASES[pa.id] ?? [pa.name],
+      sortOrder: pa.sortOrder ?? idx + 1,
       isPublished: true,
       version: 1,
       provenance: {
@@ -600,9 +643,11 @@ export async function runLegalPlatformMigration(force: boolean = false): Promise
       category: f.category,
       badge: f.badge,
       question: f.question,
+      question_hi: f.question_hi || '',
       answer: f.answer,
+      answer_hi: f.answer_hi || '',
       isPublished: true,
-      sortOrder: idx + 1,
+      sortOrder: f.sortOrder ?? idx + 1,
       provenance: {
         sourceAuthority: 'LegalConnect Information & DPDP Act Compliance Governance',
         sourceUrl: 'https://meity.gov.in',
@@ -854,4 +899,9 @@ export async function runLegalPlatformMigration(force: boolean = false): Promise
     logsCount,
     insertedCount
   };
+  } finally {
+    if (!force && acquired) {
+      await releaseSeedLease(leaseKey, leaseOwner);
+    }
+  }
 }

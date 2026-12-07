@@ -94,6 +94,12 @@ const LawyerSchema = new Schema<ILawyer>({
 
 LawyerSchema.index({ name: 'text', specializations: 'text', city: 'text', bio: 'text' });
 LawyerSchema.index({ city: 1 });
-LawyerSchema.index({ email: 1 });
+LawyerSchema.index(
+  { email: 1 },
+  { unique: true, partialFilterExpression: { email: { $type: 'string', $gt: '' } } }
+);
+LawyerSchema.index({ specializations: 1 });
+LawyerSchema.index({ isVerified: 1, rating: -1, experience: -1 });
+LawyerSchema.index({ isVerified: 1, city: 1, rating: -1 });
 
 export default mongoose.model<ILawyer>('Lawyer', LawyerSchema);

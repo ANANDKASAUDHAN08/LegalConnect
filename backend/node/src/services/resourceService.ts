@@ -1,5 +1,7 @@
-import LegalResource from '../models/LegalResource';
+import { QueryFilter } from 'mongoose';
+import LegalResource, { ILegalResource } from '../models/LegalResource';
 import HelpHelpline from '../models/HelpHelpline';
+import { escapeRegex, sanitizeTextSearchQuery } from '../utils/escapeRegex';
 
 export interface ResourceFilter {
   type?: string;
@@ -9,33 +11,52 @@ export interface ResourceFilter {
 }
 
 export async function getResources(filter: ResourceFilter = {}) {
-  const mongoFilter: any = {};
-  if (filter.type) mongoFilter.type = filter.type;
-  if (filter.city) mongoFilter.city = new RegExp(filter.city, 'i');
+  const mongoFilter: QueryFilter<ILegalResource> = {};
+  if (filter.type) mongoFilter.type = filter.type as ILegalResource['type'];
+  if (filter.city) mongoFilter.city = new RegExp(`^${escapeRegex(filter.city.trim())}`, 'i');
   if (filter.category) mongoFilter.categories = filter.category;
-  if (filter.status) mongoFilter.status = filter.status;
+  if (filter.status) mongoFilter.status = filter.status as ILegalResource['status'];
 
-  return await LegalResource.find(mongoFilter).sort({ createdAt: -1 }).lean();
+  return await LegalResource.find(mongoFilter).sort({ createdAt: -1 }).limit(200).lean();
 }
 
 export async function getHelpNearMe(category?: string, location?: string) {
-  const filter: any = {};
-  if (location && location.trim()) {
-    const loc = location.trim();
-    const escaped = loc.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-    filter.$or = [
-      { city: new RegExp(escaped, 'i') },
-      { district: new RegExp(escaped, 'i') },
-      { state: new RegExp(escaped, 'i') },
-      { address: new RegExp(escaped, 'i') }
-    ];
-  }
-  if (category) filter.categories = category;
+  const baseFilter: QueryFilter<ILegalResource> = {};
+  if (category) baseFilter.categories = category;
 
-  const [resources, helplines] = await Promise.all([
-    LegalResource.find(filter).lean(),
-    HelpHelpline.find().lean()
-  ]);
+  const trimmedLoc = location?.trim() || '';
+  const safeTextLoc = sanitizeTextSearchQuery(trimmedLoc);
+  const useTextSearch = safeTextLoc.length >= 3 && /[a-zA-Z\u0900-\u097F]{3,}/.test(safeTextLoc);
+
+  let resources: any[] = [];
+  if (useTextSearch) {
+    try {
+      resources = await LegalResource.find(
+        { ...baseFilter, $text: { $search: safeTextLoc } },
+        { score: { $meta: 'textScore' }, __v: 0 }
+      )
+        .sort({ score: { $meta: 'textScore' } } as Record<string, 1 | -1 | { $meta: 'textScore' }>)
+        .limit(100)
+        .lean();
+    } catch {
+      resources = [];
+    }
+  }
+
+  if (resources.length === 0) {
+    const fallbackFilter: QueryFilter<ILegalResource> = { ...baseFilter };
+    if (trimmedLoc) {
+      const rx = new RegExp(escapeRegex(trimmedLoc), 'i');
+      fallbackFilter.$or = [
+        { city: rx },
+        { district: rx },
+        { state: rx }
+      ];
+    }
+    resources = await LegalResource.find(fallbackFilter, { __v: 0 }).sort({ createdAt: -1 }).limit(100).lean();
+  }
+
+  const helplines = await HelpHelpline.find().lean();
 
   return {
     resources,

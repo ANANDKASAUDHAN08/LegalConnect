@@ -1,7 +1,8 @@
 import Lawyer from '../models/Lawyer';
 import PracticeAreaModel from '../models/PracticeArea';
-import { getCache, setCache } from './statsService';
-import { escapeRegex } from '../utils/escapeRegex';
+import { deleteCacheKeys, getCache, setCache } from './statsService';
+import { invalidatePracticeAreaCache } from './practiceAreaService';
+import { escapeRegex, sanitizeTextSearchQuery } from '../utils/escapeRegex';
 
 export async function searchLawyers(params: {
   specialization?: string;
@@ -28,20 +29,42 @@ export async function searchLawyers(params: {
   }
 
   if (params.city) {
-    filter.city = { $regex: new RegExp(escapeRegex(params.city), 'i') };
+    filter.city = { $regex: new RegExp(`^${escapeRegex(params.city.trim())}`, 'i') };
   }
 
-  if (params.q) {
-    const qRegex = new RegExp(escapeRegex(params.q), 'i');
+  const trimmedQ = params.q?.trim() || '';
+  const safeTextQ = sanitizeTextSearchQuery(trimmedQ);
+  const useTextSearch = safeTextQ.length >= 3 && /[a-zA-Z\u0900-\u097F]{3,}/.test(safeTextQ);
+  if (useTextSearch) {
+    try {
+      const textResults = await Lawyer.find(
+        { ...filter, $text: { $search: safeTextQ } },
+        { score: { $meta: 'textScore' }, __v: 0 }
+      )
+        .sort({ score: { $meta: 'textScore' }, rating: -1 } as Record<string, 1 | -1 | { $meta: 'textScore' }>)
+        .limit(100)
+        .lean();
+      if (textResults.length > 0) {
+        return textResults;
+      }
+    } catch {
+      // Fallback safely if text index is still building
+    }
+  }
+
+  if (trimmedQ) {
+    const qRegex = new RegExp(escapeRegex(trimmedQ), 'i');
     filter.$or = [
       { name: { $regex: qRegex } },
       { specializations: { $regex: qRegex } },
-      { city: { $regex: qRegex } },
-      { bio: { $regex: qRegex } }
+      { city: { $regex: qRegex } }
     ];
   }
 
-  return await Lawyer.find(filter).sort({ rating: -1 });
+  return await Lawyer.find(filter, { __v: 0 })
+    .sort({ rating: -1 })
+    .limit(100)
+    .lean();
 }
 
 export async function getLawyerMeta() {
@@ -78,7 +101,7 @@ export async function getLawyerById(id: string) {
 
 export async function syncLawyerProfile(email: string, data: any) {
   const safeEmail = escapeRegex(email);
-  return await Lawyer.findOneAndUpdate(
+  const updated = await Lawyer.findOneAndUpdate(
     { email: { $regex: new RegExp(`^${safeEmail}$`, 'i') } },
     {
       name: data.name,
@@ -111,9 +134,17 @@ export async function syncLawyerProfile(email: string, data: any) {
     },
     { returnDocument: 'after', upsert: true }
   );
+  if (updated?._id) {
+    void deleteCacheKeys([`legal:lawyer:${updated._id}`, 'legal:lawyers:meta']);
+  }
+  invalidatePracticeAreaCache();
+  return updated;
 }
 
 export async function deleteSyncedLawyer(email: string) {
   const safeEmail = escapeRegex(email);
-  return await Lawyer.deleteOne({ email: { $regex: new RegExp(`^${safeEmail}$`, 'i') } });
+  const res = await Lawyer.deleteOne({ email: { $regex: new RegExp(`^${safeEmail}$`, 'i') } });
+  void deleteCacheKeys(['legal:lawyers:meta']);
+  invalidatePracticeAreaCache();
+  return res;
 }

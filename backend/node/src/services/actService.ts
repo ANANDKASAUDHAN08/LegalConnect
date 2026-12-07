@@ -1,25 +1,32 @@
+import { QueryFilter } from 'mongoose';
 import HelpCategory from '../models/HelpCategory';
 import LegalResource from '../models/LegalResource';
 import HelpHelpline from '../models/HelpHelpline';
-import BareAct, { SectionModel } from '../models/BareAct';
+import BareAct, { ISectionDocument, SectionModel } from '../models/BareAct';
 import { getCache, setCache } from './statsService';
+import { escapeRegex } from '../utils/escapeRegex';
 
 export async function getHelpCategories() {
   const cacheKey = 'legal:help:categories:v3';
   const cached = await getCache(cacheKey);
   if (cached) return cached;
 
-  const rawCategories = await HelpCategory.find().lean();
+  const [rawCategories, countAgg] = await Promise.all([
+    HelpCategory.find().lean(),
+    LegalResource.aggregate<{ _id: string; count: number }>([
+      { $unwind: '$categories' },
+      { $group: { _id: '$categories', count: { $sum: 1 } } }
+    ])
+  ]);
 
-  const result = await Promise.all(rawCategories.map(async (cat: any) => {
-    const resourceCount = await LegalResource.countDocuments({
-      categories: cat.id
-    });
+  const countsByCategory = new Map<string, number>();
+  for (const row of countAgg) {
+    countsByCategory.set(String(row._id), row.count);
+  }
 
-    return {
-      ...cat,
-      resourceCount
-    };
+  const result = rawCategories.map(cat => ({
+    ...cat,
+    resourceCount: countsByCategory.get(String(cat.id)) ?? 0
   }));
 
   await setCache(cacheKey, result, 600);
@@ -41,18 +48,21 @@ export async function getBareActs() {
   const cached = await getCache(cacheKey);
   if (cached) return cached;
 
-  const acts = await BareAct.find().sort({ title: 1 }).lean();
+  const acts = await BareAct.find(
+    {},
+    'actName shortName year description category act_code legacy_short_names hierarchical_id updatedAt'
+  ).sort({ actName: 1 }).lean();
   await setCache(cacheKey, acts, 3600);
   return acts;
 }
 
 export async function getBareActByShortName(shortName: string) {
-  const cleanShortName = shortName.toUpperCase();
+  const cleanShortName = shortName.trim().toUpperCase();
   const cacheKey = `legal:laws:act:${cleanShortName}`;
   const cached = await getCache(cacheKey);
   if (cached) return cached;
 
-  const act = await BareAct.findOne({ shortName: new RegExp(`^${shortName}$`, 'i') }).lean();
+  const act = await BareAct.findOne({ shortName: new RegExp(`^${escapeRegex(shortName.trim())}$`, 'i') }).lean();
   if (act) {
     await setCache(cacheKey, act, 3600);
   }
@@ -60,14 +70,14 @@ export async function getBareActByShortName(shortName: string) {
 }
 
 export async function getSectionByNumber(actShortName: string, sectionNumber: string) {
-  const cleanShortName = actShortName.toUpperCase();
-  const cacheKey = `legal:laws:sec:${cleanShortName}:${sectionNumber}`;
+  const cleanShortName = actShortName.trim().toUpperCase();
+  const cacheKey = `legal:laws:sec:${cleanShortName}:${sectionNumber.trim()}`;
   const cached = await getCache(cacheKey);
   if (cached) return cached;
 
   const section = await SectionModel.findOne({
-    actShortName: new RegExp(`^${actShortName}$`, 'i'),
-    section_number: new RegExp(`^${sectionNumber}$`, 'i')
+    actShortName: new RegExp(`^${escapeRegex(actShortName.trim())}$`, 'i'),
+    section_number: new RegExp(`^${escapeRegex(sectionNumber.trim())}$`, 'i')
   }).lean();
 
   if (section) {
@@ -77,14 +87,15 @@ export async function getSectionByNumber(actShortName: string, sectionNumber: st
 }
 
 export async function searchSections(query: string, actShortName?: string) {
-  const filter: any = {};
-  if (actShortName) filter.actShortName = new RegExp(`^${actShortName}$`, 'i');
-  if (query) {
+  const filter: QueryFilter<ISectionDocument> = {};
+  if (actShortName) filter.actShortName = new RegExp(`^${escapeRegex(actShortName.trim())}$`, 'i');
+  if (query && query.trim()) {
+    const rx = new RegExp(escapeRegex(query.trim()), 'i');
     filter.$or = [
-      { title: new RegExp(query, 'i') },
-      { clean_title: new RegExp(query, 'i') },
-      { section_number: new RegExp(query, 'i') },
-      { content: new RegExp(query, 'i') }
+      { title: rx },
+      { clean_title: rx },
+      { section_number: rx },
+      { content: rx }
     ];
   }
   return await SectionModel.find(filter).limit(50).lean();

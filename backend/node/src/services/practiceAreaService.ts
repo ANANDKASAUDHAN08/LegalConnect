@@ -14,6 +14,13 @@ import PracticeAreaModel, { IPracticeArea } from '../models/PracticeArea';
 import BareAct from '../models/BareAct';
 import JudicialDecision, { IJudicialDecision } from '../models/JudicialDecision';
 import { escapeRegex } from '../utils/escapeRegex';
+import {
+  deleteCacheKeys,
+  getCache,
+  publishCacheInvalidation,
+  setCache,
+  subscribeCacheInvalidation
+} from './statsService';
 
 // ── Types ────────────────────────────────────────────────────────────────
 
@@ -74,7 +81,14 @@ interface CacheEntry<T> {
 }
 
 const CACHE_TTL_MS = 5 * 60 * 1000; // 5 minutes
+const REDIS_SPEC_COUNT_KEY = 'legal:practice-areas:specCountMap';
+const REDIS_HERO_SUMMARY_KEY = 'legal:practice-areas:heroSummary';
+const PA_INVALIDATE_CHANNEL = 'legal:invalidate:practice-areas';
 const cache = new Map<string, CacheEntry<unknown>>();
+
+subscribeCacheInvalidation(PA_INVALIDATE_CHANNEL, () => {
+  cache.clear();
+});
 
 function getCached<T>(key: string): T | null {
   const entry = cache.get(key);
@@ -90,9 +104,11 @@ function setCached<T>(key: string, data: T): void {
   cache.set(key, { data, expiresAt: Date.now() + CACHE_TTL_MS });
 }
 
-/** Call after any admin write to practice areas */
+/** Clear local cache, shared Redis keys, and notify sibling instances of admin/lawyer updates. */
 export function invalidatePracticeAreaCache(): void {
   cache.clear();
+  void deleteCacheKeys([REDIS_SPEC_COUNT_KEY, REDIS_HERO_SUMMARY_KEY]);
+  void publishCacheInvalidation(PA_INVALIDATE_CHANNEL);
 }
 
 // ── Aggregation Pipeline (fixes B5) ──────────────────────────────────────
@@ -104,6 +120,12 @@ export function invalidatePracticeAreaCache(): void {
 export async function buildSpecCountMap(): Promise<SpecCountMap> {
   const cached = getCached<SpecCountMap>('specCountMap');
   if (cached) return cached;
+
+  const shared = await getCache(REDIS_SPEC_COUNT_KEY) as SpecCountMap | null;
+  if (shared) {
+    setCached('specCountMap', shared);
+    return shared;
+  }
 
   try {
     const pipeline = [
@@ -171,6 +193,7 @@ export async function buildSpecCountMap(): Promise<SpecCountMap> {
     }
 
     setCached('specCountMap', map);
+    void setCache(REDIS_SPEC_COUNT_KEY, map, 300);
     return map;
   } catch (err) {
     console.error('practiceAreaService: aggregation failed, falling back to empty map', err);
@@ -266,6 +289,12 @@ export async function getHeroSummary(): Promise<HeroSummary> {
   const cached = getCached<HeroSummary>('heroSummary');
   if (cached) return cached;
 
+  const shared = await getCache(REDIS_HERO_SUMMARY_KEY) as HeroSummary | null;
+  if (shared) {
+    setCached('heroSummary', shared);
+    return shared;
+  }
+
   const [totalAreas, categories, specMap, actsResult] = await Promise.all([
     PracticeAreaModel.countDocuments({ isPublished: { $ne: false } }),
     PracticeAreaModel.distinct('category', { isPublished: { $ne: false } }),
@@ -304,6 +333,7 @@ export async function getHeroSummary(): Promise<HeroSummary> {
   };
 
   setCached('heroSummary', summary);
+  void setCache(REDIS_HERO_SUMMARY_KEY, summary, 300);
   return summary;
 }
 

@@ -1,0 +1,88 @@
+name: Nightly Database Backup (MongoDB + TiDB)
+
+on:
+  schedule:
+    # Daily at 02:00 UTC (07:30 IST)
+    - cron: '0 2 * * *'
+  workflow_dispatch:
+
+jobs:
+  backup-databases:
+    name: Automated MongoDB & TiDB Backup
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check configured database secrets
+        id: secrets
+        env:
+          MONGODB_URI: ${{ secrets.MONGODB_URI }}
+          TIDB_HOST: ${{ secrets.TIDB_HOST }}
+          TIDB_USER: ${{ secrets.TIDB_USER }}
+          TIDB_PASSWORD: ${{ secrets.TIDB_PASSWORD }}
+          TIDB_DATABASE: ${{ secrets.TIDB_DATABASE }}
+        run: |
+          if [ -n "$MONGODB_URI" ]; then
+            echo "has_mongo=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "has_mongo=false" >> "$GITHUB_OUTPUT"
+            echo "Notice: MONGODB_URI secret not configured yet — skipping Atlas mongodump."
+          fi
+          if [ -n "$TIDB_HOST" ] && [ -n "$TIDB_USER" ] && [ -n "$TIDB_PASSWORD" ] && [ -n "$TIDB_DATABASE" ]; then
+            echo "has_tidb=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "has_tidb=false" >> "$GITHUB_OUTPUT"
+            echo "Notice: TIDB_* secrets not configured yet — skipping TiDB mysqldump."
+          fi
+
+      - name: Fail manual dispatch if no backup secrets exist
+        if: github.event_name == 'workflow_dispatch' && steps.secrets.outputs.has_mongo == 'false' && steps.secrets.outputs.has_tidb == 'false'
+        run: |
+          echo "Configure MONGODB_URI and/or TIDB_HOST, TIDB_USER, TIDB_PASSWORD, TIDB_DATABASE in GitHub Actions Secrets."
+          exit 1
+
+      - name: Install MongoDB Database Tools
+        if: steps.secrets.outputs.has_mongo == 'true'
+        run: |
+          curl -fsSL https://fastdl.mongodb.org/tools/db/mongodb-database-tools-ubuntu2204-x86_64-100.10.0.tgz -o mongo-tools.tgz
+          tar -xzf mongo-tools.tgz --strip-components=1 -C /usr/local
+          rm -f mongo-tools.tgz
+
+      - name: Dump MongoDB Atlas backup
+        if: steps.secrets.outputs.has_mongo == 'true'
+        env:
+          MONGODB_URI: ${{ secrets.MONGODB_URI }}
+        run: |
+          mkdir -p backups
+          mongodump --uri="$MONGODB_URI" --archive="backups/legalconnect-mongo-${{ github.run_number }}.archive.gz" --gzip
+
+      - name: Dump TiDB MySQL backup
+        if: steps.secrets.outputs.has_tidb == 'true'
+        env:
+          TIDB_HOST: ${{ secrets.TIDB_HOST }}
+          TIDB_PORT: ${{ secrets.TIDB_PORT || '4000' }}
+          TIDB_USER: ${{ secrets.TIDB_USER }}
+          TIDB_PASSWORD: ${{ secrets.TIDB_PASSWORD }}
+          TIDB_DATABASE: ${{ secrets.TIDB_DATABASE }}
+        run: |
+          sudo apt-get update && sudo apt-get install -y mysql-client
+          mkdir -p backups
+          GTID_FLAG=""
+          if mysqldump --help 2>&1 | grep -q "set-gtid-purged"; then
+            GTID_FLAG="--set-gtid-purged=OFF"
+          fi
+          MYSQL_PWD="$TIDB_PASSWORD" mysqldump \
+            --host="$TIDB_HOST" \
+            --port="$TIDB_PORT" \
+            --user="$TIDB_USER" \
+            --ssl-mode=REQUIRED \
+            --single-transaction \
+            $GTID_FLAG \
+            "$TIDB_DATABASE" | gzip > "backups/legalconnect-tidb-${{ github.run_number }}.sql.gz"
+
+      - name: Upload backup artifacts (14-day retention)
+        if: steps.secrets.outputs.has_mongo == 'true' || steps.secrets.outputs.has_tidb == 'true'
+        uses: actions/upload-artifact@v4
+        with:
+          name: legalconnect-db-backup-${{ github.run_number }}
+          path: backups/
+          retention-days: 14
+          if-no-files-found: warn
