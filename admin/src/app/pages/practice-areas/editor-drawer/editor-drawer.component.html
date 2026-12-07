@@ -1,0 +1,723 @@
+@if (isOpen) {
+<div role="dialog" aria-modal="true" aria-labelledby="editor-drawer-title"
+  class="fixed inset-0 z-[1060] flex justify-end bg-black/75 backdrop-blur-md drawer-backdrop" (click)="requestClose()">
+  <div
+    class="w-full max-w-3xl bg-slate-900 border-l border-white/10 h-full flex flex-col shadow-2xl overflow-hidden drawer-slide-in relative"
+    (click)="$event.stopPropagation()">
+
+    <div class="absolute -top-16 right-0 w-80 h-32 blur-3xl rounded-full pointer-events-none opacity-20"
+      [style.background-color]="selectedAccent.hex"></div>
+
+    <!-- ═══ Drawer Header ═══ -->
+    <div
+      class="px-4 sm:px-6 py-3 border-b border-white/10 bg-slate-950/90 flex items-center justify-between gap-3 relative">
+      <div class="flex items-center gap-3 min-w-0 flex-1">
+        <div class="w-10 h-10 rounded-xl flex items-center justify-center shrink-0 border shadow-lg"
+          [ngClass]="selectedAccent.bgClass + ' ' + selectedAccent.textClass + ' ' + selectedAccent.borderClass">
+          <admin-icon [name]="asIconName(form.icon)" [size]="19"></admin-icon>
+        </div>
+        <div class="min-w-0 flex-1">
+          <div class="flex items-center gap-2 min-w-0">
+            <span class="text-[10px] font-bold uppercase tracking-wider text-indigo-400 shrink-0">
+              {{ mode === 'create' ? 'Taxonomy Creator' : 'Taxonomy Editor' }}
+            </span>
+            <span class="text-slate-600 text-[10px] shrink-0">&bull;</span>
+            <span
+              class="text-[10px] font-mono text-slate-400 bg-slate-800/80 px-1.5 py-0.5 rounded border border-white/5 leading-none shrink-0">
+              {{ form.category || 'General' }}
+            </span>
+            @if (mode === 'edit' && form.id) {
+            <span class="text-[10px] font-mono text-slate-500 truncate">#{{ form.id }}</span>
+            }
+          </div>
+
+          <h2 id="editor-drawer-title"
+            class="text-base font-black text-white mt-0.5 leading-tight flex items-baseline gap-1.5 min-w-0"
+            [adminTooltip]="mode === 'create' ? 'Create Practice Area' : (form.name || 'Untitled Practice Area')"
+            tooltipPosition="bottom">
+            <span class="truncate">{{ mode === 'create' ? 'Create Practice Area' : (form.name || 'Untitled Practice
+              Area') }}</span>
+            @if (form.name_hi) {
+            <span class="text-xs font-normal text-slate-400 font-sans truncate shrink-0">({{ form.name_hi }})</span>
+            }
+          </h2>
+        </div>
+      </div>
+
+      <div class="flex items-center gap-2.5 shrink-0">
+        <div
+          class="hidden sm:block px-2.5 py-1.5 rounded-xl bg-slate-900/90 border border-white/10 min-w-[152px] cursor-help"
+          [adminTooltip]="'Measures bilingual names, descriptions, jargon-free copy, FAQs, stages, Bare Acts, and aliases'"
+          tooltipPosition="bottom">
+          <div class="flex items-center justify-between gap-2 mb-1">
+            <span class="text-[9px] font-bold uppercase tracking-wider text-slate-400 leading-none">Completeness:</span>
+            <span class="text-[10px] font-mono font-bold leading-none"
+              [ngClass]="completenessScore >= 80 ? 'text-emerald-400' : completenessScore >= 50 ? 'text-amber-400' : 'text-slate-400'">
+              {{ completenessScore }}% Ready
+            </span>
+          </div>
+          <div class="w-full h-1.5 bg-slate-800 rounded-full overflow-hidden border border-white/5">
+            <div
+              class="h-full rounded-full bg-gradient-to-r from-indigo-500 via-sky-400 to-emerald-400 transition-all duration-300"
+              [style.width.%]="completenessScore"></div>
+          </div>
+        </div>
+
+        <button type="button" (click)="requestClose()" aria-label="Close editor drawer"
+          [adminTooltip]="'Close Drawer (Esc)'" tooltipPosition="left"
+          class="w-9 h-9 inline-flex items-center justify-center leading-none shrink-0 text-slate-400 hover:text-white rounded-xl bg-slate-800/60 hover:bg-slate-800 border border-white/5 cursor-pointer transition">
+          <admin-icon name="x" [size]="16"></admin-icon>
+        </button>
+      </div>
+    </div>
+
+    <!-- ═══ Section Tab Rail ═══ -->
+    <admin-scrollable-tabs [activeTabKey]="editorActiveTab()" ariaLabel="Practice area editor sections"
+      scrollerClass="px-4 sm:px-6 py-2.5 gap-1.5" class="border-b border-white/10 bg-slate-950/50">
+      @for (tab of tabList; track tab.id) {
+      <button type="button" role="tab" [attr.aria-selected]="editorActiveTab() === tab.id" [attr.data-tab-key]="tab.id"
+        (click)="editorActiveTab.set(tab.id)" [adminTooltip]="'Jump to ' + tab.label + ' section'" tooltipPosition="top"
+        [ngClass]="editorActiveTab() === tab.id
+          ? 'bg-indigo-600 text-white shadow-md shadow-indigo-600/30'
+          : 'text-slate-400 hover:text-white hover:bg-slate-800/60'"
+        class="flex items-center gap-1.5 py-2 px-3 rounded-xl text-xs font-bold transition whitespace-nowrap shrink-0 border-0 cursor-pointer">
+        <admin-icon [name]="tab.icon" [size]="13"></admin-icon>
+        <span>{{ tab.label }}</span>
+        @if (tab.id === 'faqs' && validFaqsCount > 0) {
+        <span class="px-1.5 py-0.5 rounded-full text-[9px] bg-white/20 text-white font-mono">{{ validFaqsCount
+          }}</span>
+        }
+        @if (tab.id === 'procedure' && validStagesCount > 0) {
+        <span class="px-1.5 py-0.5 rounded-full text-[9px] bg-white/20 text-white font-mono">{{ validStagesCount
+          }}</span>
+        }
+      </button>
+      }
+    </admin-scrollable-tabs>
+
+    <!-- ═══ Editor Body ═══ -->
+    <div class="flex-1 overflow-y-auto p-4 sm:p-6 space-y-6 custom-scrollbar">
+
+      <!-- SECTION 1: BASIC INFO -->
+      @if (editorActiveTab() === 'basic') {
+      <div class="space-y-5 animate-in">
+        <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
+          <div class="space-y-1.5">
+            <label
+              class="text-[10px] font-bold uppercase tracking-wider text-slate-400 flex items-center justify-between">
+              <span>Practice Area Name (EN) *</span>
+              <span class="text-[9px] text-indigo-400 font-mono">Required</span>
+            </label>
+            <input type="text" [ngModel]="form.name" (ngModelChange)="onNameChange($event)"
+              placeholder="e.g. Criminal Law & Defense"
+              class="w-full px-3.5 py-2.5 bg-slate-800/80 border border-white/10 rounded-xl text-sm text-white outline-none focus:border-indigo-500 focus:ring-1 focus:ring-indigo-500 placeholder-slate-500 transition" />
+          </div>
+
+          <div class="space-y-1.5">
+            <label
+              class="text-[10px] font-bold uppercase tracking-wider text-slate-400 flex items-center justify-between">
+              <span>Name in Hindi (हिंदी)</span>
+              <span class="text-[9px] text-slate-500 font-mono">Bilingual</span>
+            </label>
+            <input type="text" [(ngModel)]="form.name_hi" placeholder="e.g. आपराधिक कानून एवं बचाव"
+              class="w-full px-3.5 py-2.5 bg-slate-800/80 border border-white/10 rounded-xl text-sm text-white outline-none focus:border-indigo-500 focus:ring-1 focus:ring-indigo-500 placeholder-slate-500 transition font-sans" />
+          </div>
+        </div>
+
+        <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
+          <div class="space-y-1.5">
+            <label
+              class="text-[10px] font-bold uppercase tracking-wider text-slate-400 flex items-center justify-between">
+              <span>URL Slug / Identifier</span>
+              <span class="text-[9px] text-slate-500 font-mono">{{ mode === 'edit' ? 'Immutable' : 'Auto-generated'
+                }}</span>
+            </label>
+            <div class="relative">
+              <span class="absolute left-3 top-2.5 text-xs text-slate-500 font-mono">/</span>
+              <input type="text" [ngModel]="form.id" (ngModelChange)="onSlugChange($event)" [disabled]="mode === 'edit'"
+                placeholder="criminal-defense"
+                [adminTooltip]="mode === 'edit' ? 'URL slug is locked after creation to preserve deep links' : 'Auto-generated from name (editable before creating)'"
+                tooltipPosition="top"
+                class="w-full pl-6 pr-3.5 py-2.5 bg-slate-800/80 border border-white/10 rounded-xl text-xs text-white outline-none focus:border-indigo-500 focus:ring-1 focus:ring-indigo-500 font-mono placeholder-slate-600 transition disabled:opacity-50 disabled:cursor-not-allowed" />
+            </div>
+          </div>
+
+          <div class="space-y-1.5">
+            <label
+              class="text-[10px] font-bold uppercase tracking-wider text-slate-400 flex items-center justify-between">
+              <span>Category Taxonomy *</span>
+              <span class="text-[9px] text-indigo-400 font-mono">Required</span>
+            </label>
+            <input type="text" [(ngModel)]="form.category" list="practice-area-categories"
+              placeholder="e.g. Criminal Justice"
+              class="w-full px-3.5 py-2.5 bg-slate-800/80 border border-white/10 rounded-xl text-sm text-white outline-none focus:border-indigo-500 focus:ring-1 focus:ring-indigo-500 placeholder-slate-500 transition" />
+            <datalist id="practice-area-categories">
+              @for (cat of availableCategorySuggestions; track cat) {
+              <option [value]="cat"></option>
+              }
+            </datalist>
+          </div>
+        </div>
+
+        <div class="space-y-1.5">
+          <label class="text-[10px] font-bold uppercase tracking-wider text-slate-400">Public Portal Tagline</label>
+          <input type="text" [(ngModel)]="form.tagline"
+            placeholder="e.g. Comprehensive legal protection and advocacy under Bharatiya Nyaya Sanhita (BNS)"
+            class="w-full px-3.5 py-2.5 bg-slate-800/80 border border-white/10 rounded-xl text-xs text-white outline-none focus:border-indigo-500 focus:ring-1 focus:ring-indigo-500 placeholder-slate-500 transition" />
+        </div>
+
+        <!-- Visual Icon Picker -->
+        <div class="p-4 rounded-2xl bg-slate-800/40 border border-white/5 space-y-3">
+          <div class="flex items-center justify-between gap-2">
+            <div>
+              <label class="text-[10px] font-bold uppercase tracking-wider text-slate-400 block">Catalog Icon</label>
+              <p class="text-[11px] text-slate-500">Visual identifier displayed across admin cards and client discovery.
+              </p>
+            </div>
+            <button type="button" (click)="iconPickerOpen.set(!iconPickerOpen())"
+              [adminTooltip]="iconPickerOpen() ? 'Collapse icon selector' : 'Browse ' + availableIcons.length + ' legal & workflow icons'"
+              tooltipPosition="top"
+              class="px-3 py-1.5 bg-slate-800 hover:bg-slate-700 text-slate-200 text-xs font-semibold rounded-xl border border-white/10 cursor-pointer transition flex items-center gap-1.5 shrink-0">
+              <admin-icon name="grid" [size]="13"></admin-icon>
+              <span>{{ iconPickerOpen() ? 'Close Picker' : 'Browse All Icons' }}</span>
+            </button>
+          </div>
+
+          <div class="flex items-center gap-3">
+            <div
+              class="w-12 h-12 rounded-xl bg-slate-900 border border-white/10 flex items-center justify-center text-indigo-400 shrink-0 shadow-inner">
+              <admin-icon [name]="asIconName(form.icon)" [size]="24"></admin-icon>
+            </div>
+            <div class="flex-1">
+              <div class="text-xs font-bold text-white">Current Icon: <span class="font-mono text-indigo-300">{{
+                  form.icon }}</span></div>
+              <p class="text-[10px] text-slate-400 mt-0.5">Click Browse All Icons to search {{ availableIcons.length }}
+                curated legal and workflow icons.</p>
+            </div>
+          </div>
+
+          @if (iconPickerOpen()) {
+          <div class="mt-3 p-4 rounded-xl bg-slate-950 border border-white/10 space-y-3 animate-in">
+            <div class="relative">
+              <admin-icon name="search" [size]="13"
+                cssClass="absolute left-3 top-2.5 text-slate-400 pointer-events-none"></admin-icon>
+              <input type="text" [ngModel]="iconSearchQuery()" (ngModelChange)="iconSearchQuery.set($event)"
+                placeholder="Search icons (scale, court, file, shield, user, lock)..."
+                class="w-full pl-8 pr-3 py-1.5 bg-slate-900 border border-white/10 rounded-lg text-xs text-white placeholder-slate-500 outline-none focus:border-indigo-500" />
+            </div>
+
+            <div class="grid grid-cols-4 sm:grid-cols-6 gap-2 max-h-48 overflow-y-auto custom-scrollbar pr-1">
+              @for (ic of filteredIcons(); track ic.name) {
+              <button type="button" (click)="selectIcon(ic.name)" [adminTooltip]="ic.label + ' (' + ic.category + ')'"
+                [ngClass]="form.icon === ic.name ? 'bg-indigo-600 text-white shadow-md shadow-indigo-600/30' : 'bg-slate-900/80 text-slate-400 hover:text-white hover:bg-slate-800'"
+                class="p-2 rounded-xl border border-white/5 flex flex-col items-center justify-center gap-1 cursor-pointer transition">
+                <admin-icon [name]="ic.name" [size]="16"></admin-icon>
+                <span class="text-[9px] truncate max-w-full font-mono">{{ ic.name }}</span>
+              </button>
+              }
+            </div>
+          </div>
+          }
+        </div>
+
+        <!-- Brand Accent Swatches -->
+        <div class="p-4 rounded-2xl bg-slate-800/40 border border-white/5 space-y-2.5">
+          <label class="text-[10px] font-bold uppercase tracking-wider text-slate-400 block">Brand Accent Theme</label>
+          <div class="grid grid-cols-4 sm:grid-cols-7 gap-2">
+            @for (c of accentPalette; track c.id) {
+            <button type="button" (click)="selectAccent(c.id)" [adminTooltip]="'Apply ' + c.name + ' card theme'"
+              tooltipPosition="top"
+              [ngClass]="form.accent === c.id ? 'ring-2 ring-white border-white scale-105' : 'border-white/10 hover:border-white/30'"
+              class="p-2.5 rounded-xl bg-slate-900 border cursor-pointer transition flex flex-col items-center gap-1.5">
+              <span class="w-4 h-4 rounded-full shadow-sm" [style.background-color]="c.hex"></span>
+              <span class="text-[9px] font-semibold text-slate-300">{{ c.name.split(' ')[0] }}</span>
+            </button>
+            }
+          </div>
+        </div>
+
+        <!-- Status Toggles & Priority Rank -->
+        <div
+          class="p-4 rounded-2xl bg-slate-800/50 border border-white/5 flex flex-wrap items-center justify-between gap-4">
+          <div class="flex flex-wrap items-center gap-5 sm:gap-6">
+            <label class="flex items-center gap-2.5 cursor-pointer select-none"
+              [adminTooltip]="'Toggle public visibility on client directory'" tooltipPosition="top">
+              <input type="checkbox" [(ngModel)]="form.isPublished"
+                class="w-4 h-4 accent-emerald-500 rounded cursor-pointer" />
+              <div class="flex flex-col">
+                <span class="text-xs text-white font-bold">Published</span>
+                <span class="text-[10px] text-slate-400">Live on public portal</span>
+              </div>
+            </label>
+
+            <label class="flex items-center gap-2.5 cursor-pointer select-none"
+              [adminTooltip]="'Display Popular badge in discovery listings'" tooltipPosition="top">
+              <input type="checkbox" [(ngModel)]="form.popular"
+                class="w-4 h-4 accent-amber-500 rounded cursor-pointer" />
+              <div class="flex flex-col">
+                <span class="text-xs text-white font-bold">Popular</span>
+                <span class="text-[10px] text-slate-400">Promoted badge</span>
+              </div>
+            </label>
+
+            <label class="flex items-center gap-2.5 cursor-pointer select-none"
+              [adminTooltip]="'Highlight as Featured Spotlight on client portal'" tooltipPosition="top">
+              <input type="checkbox" [(ngModel)]="form.isFeatured"
+                class="w-4 h-4 accent-purple-500 rounded cursor-pointer" />
+              <div class="flex flex-col">
+                <span class="text-xs text-white font-bold">Featured</span>
+                <span class="text-[10px] text-slate-400">Hero spotlight</span>
+              </div>
+            </label>
+          </div>
+
+          <div class="flex items-center gap-2"
+            [adminTooltip]="'Lower numbers appear first on public portal (0 = unranked)'" tooltipPosition="top">
+            <label class="text-[10px] font-bold text-slate-400 uppercase tracking-wider">Catalog Rank:</label>
+            <input type="number" [(ngModel)]="form.sortOrder" min="0"
+              class="w-20 px-3 py-1.5 bg-slate-900 border border-white/10 rounded-xl text-xs text-white font-mono text-center outline-none focus:border-indigo-500 transition" />
+          </div>
+        </div>
+
+        @if (mode === 'edit') {
+        <div class="space-y-1.5">
+          <label
+            class="text-[10px] font-bold uppercase tracking-wider text-slate-400 flex items-center justify-between">
+            <span>Editorial Change Note (Optional)</span>
+            <span class="text-[9px] text-slate-500 font-mono">Saved to Audit Log</span>
+          </label>
+          <input type="text" [(ngModel)]="form.changeNote"
+            placeholder="e.g. Updated BNS/BNSS references and citizen FAQs..."
+            class="w-full px-3.5 py-2 bg-slate-800/80 border border-white/10 rounded-xl text-xs text-white outline-none focus:border-indigo-500 placeholder-slate-500 transition" />
+        </div>
+        }
+      </div>
+      }
+
+      <!-- SECTION 2: CONTENT & JARGON -->
+      @if (editorActiveTab() === 'content') {
+      <div class="space-y-5 animate-in">
+        <div
+          class="p-4 rounded-2xl bg-cyan-500/10 border border-cyan-500/20 text-xs text-cyan-300 flex items-start gap-3">
+          <admin-icon name="info" [size]="18" cssClass="shrink-0 mt-0.5"></admin-icon>
+          <div class="leading-relaxed">
+            <strong class="font-bold">Dual-Perspective Engine:</strong> LegalConnect displays <em>Statutory Legal</em>
+            content for advocates and legal research, and <em>Plain Citizen (Jargon-Free)</em> content for everyday
+            citizens searching for legal help. Both are indexed and bilingual.
+          </div>
+        </div>
+
+        <div class="p-5 rounded-2xl bg-slate-800/40 border border-white/5 space-y-4">
+          <div class="flex items-center gap-2">
+            <span class="w-2.5 h-2.5 rounded-full bg-emerald-400"></span>
+            <h3 class="text-xs font-bold uppercase tracking-wider text-emerald-400">Plain Language Mode
+              (Citizen-Friendly)</h3>
+          </div>
+
+          <div class="space-y-1.5">
+            <label class="text-[10px] font-bold uppercase tracking-wider text-slate-400">Simple Citizen Tagline</label>
+            <input type="text" [(ngModel)]="form.simpleTagline"
+              placeholder="e.g. Expert help with police complaints, bail hearings, and criminal defense."
+              class="w-full px-3.5 py-2.5 bg-slate-900 border border-white/10 rounded-xl text-xs text-white outline-none focus:border-indigo-500 placeholder-slate-600 transition" />
+          </div>
+
+          <div class="space-y-1.5">
+            <label class="text-[10px] font-bold uppercase tracking-wider text-slate-400">Simple Description
+              (English)</label>
+            <textarea [(ngModel)]="form.simpleDescription" rows="3"
+              placeholder="Explain in simple terms what this practice area covers, what citizens should expect, and how an advocate assists..."
+              class="w-full px-3.5 py-2.5 bg-slate-900 border border-white/10 rounded-xl text-xs text-white outline-none focus:border-indigo-500 placeholder-slate-600 transition resize-y"></textarea>
+          </div>
+
+          <div class="space-y-1.5">
+            <label class="text-[10px] font-bold uppercase tracking-wider text-slate-400">Simple Description (Hindi
+              हिंदी)</label>
+            <textarea [(ngModel)]="form.simpleDescription_hi" rows="2"
+              placeholder="हिंदी में सरल व्याख्या जो सामान्य नागरिक आसानी से समझ सकें..."
+              class="w-full px-3.5 py-2.5 bg-slate-900 border border-white/10 rounded-xl text-xs text-white outline-none focus:border-indigo-500 placeholder-slate-600 transition resize-y font-sans"></textarea>
+          </div>
+        </div>
+
+        <div class="p-5 rounded-2xl bg-slate-800/40 border border-white/5 space-y-4">
+          <div class="flex items-center gap-2">
+            <span class="w-2.5 h-2.5 rounded-full bg-indigo-400"></span>
+            <h3 class="text-xs font-bold uppercase tracking-wider text-indigo-400">Statutory Legal Mode (Advocate &amp;
+              Court Detail)</h3>
+          </div>
+
+          <div class="space-y-1.5">
+            <label class="text-[10px] font-bold uppercase tracking-wider text-slate-400">Full Statutory Description (EN)
+              *</label>
+            <textarea [(ngModel)]="form.description" rows="3"
+              placeholder="Comprehensive legal definitions, governing principles, substantive codifications, and court procedural coverage..."
+              class="w-full px-3.5 py-2.5 bg-slate-900 border border-white/10 rounded-xl text-xs text-white outline-none focus:border-indigo-500 placeholder-slate-600 transition resize-y"></textarea>
+          </div>
+
+          <div class="space-y-1.5">
+            <label class="text-[10px] font-bold uppercase tracking-wider text-slate-400">Full Statutory Description
+              (Hindi हिंदी)</label>
+            <textarea [(ngModel)]="form.description_hi" rows="2"
+              placeholder="हिंदी में पूर्ण वैधानिक विवरण एवं प्रक्रियागत व्याख्या..."
+              class="w-full px-3.5 py-2.5 bg-slate-900 border border-white/10 rounded-xl text-xs text-white outline-none focus:border-indigo-500 placeholder-slate-600 transition resize-y font-sans"></textarea>
+          </div>
+        </div>
+      </div>
+      }
+
+      <!-- SECTION 3: FAQS -->
+      @if (editorActiveTab() === 'faqs') {
+      <div class="space-y-4 animate-in">
+        <div class="flex items-center justify-between gap-2">
+          <div>
+            <h3 class="text-xs font-bold uppercase tracking-wider text-white">Frequently Asked Questions</h3>
+            <p class="text-[11px] text-slate-400">Interactive questions displayed on public client preview and lawyer
+              match pages.</p>
+          </div>
+          <button type="button" (click)="addFaq()" [adminTooltip]="'Add a new bilingual FAQ entry'"
+            tooltipPosition="left"
+            class="px-3.5 py-2 bg-indigo-600/20 hover:bg-indigo-600 text-indigo-300 hover:text-white rounded-xl text-xs font-bold border border-indigo-500/30 cursor-pointer transition flex items-center gap-1.5 shrink-0">
+            <admin-icon name="plus" [size]="13"></admin-icon>
+            <span>Add FAQ</span>
+          </button>
+        </div>
+
+        <div class="space-y-3">
+          @for (faq of form.faqs; track idx; let idx = $index) {
+          <div
+            class="p-4 rounded-2xl bg-slate-800/60 border border-white/10 space-y-3 relative group hover:border-indigo-500/30 transition">
+            <div class="flex items-center justify-between text-xs">
+              <div class="flex items-center gap-2 min-w-0">
+                <span
+                  class="w-6 h-6 rounded-lg bg-indigo-500/15 border border-indigo-500/25 text-indigo-300 flex items-center justify-center font-mono text-[10px] font-bold shrink-0">
+                  Q{{ idx + 1 }}
+                </span>
+                <span class="text-slate-300 font-semibold text-xs truncate max-w-sm">
+                  {{ faq.q || 'Untitled Question' }}
+                </span>
+              </div>
+
+              <div class="flex items-center gap-1 shrink-0">
+                <button type="button" (click)="moveFaq(idx, 'up')" [disabled]="idx === 0" aria-label="Move FAQ up"
+                  [adminTooltip]="'Move Up'"
+                  class="p-1 text-slate-400 hover:text-white disabled:opacity-20 bg-transparent border-0 cursor-pointer">
+                  <admin-icon name="chevron-up" [size]="13"></admin-icon>
+                </button>
+                <button type="button" (click)="moveFaq(idx, 'down')" [disabled]="idx === form.faqs.length - 1"
+                  aria-label="Move FAQ down" [adminTooltip]="'Move Down'"
+                  class="p-1 text-slate-400 hover:text-white disabled:opacity-20 bg-transparent border-0 cursor-pointer">
+                  <admin-icon name="chevron-down" [size]="13"></admin-icon>
+                </button>
+                <button type="button" (click)="duplicateFaq(idx)" aria-label="Duplicate FAQ"
+                  [adminTooltip]="'Duplicate FAQ'"
+                  class="p-1 text-slate-400 hover:text-indigo-300 bg-transparent border-0 cursor-pointer ml-1">
+                  <admin-icon name="copy" [size]="13"></admin-icon>
+                </button>
+                <button type="button" (click)="removeFaq(idx)" aria-label="Delete FAQ" [adminTooltip]="'Delete FAQ'"
+                  class="p-1 text-slate-400 hover:text-rose-400 bg-transparent border-0 cursor-pointer">
+                  <admin-icon name="trash" [size]="13"></admin-icon>
+                </button>
+              </div>
+            </div>
+
+            <div class="grid grid-cols-1 sm:grid-cols-2 gap-2">
+              <input type="text" [(ngModel)]="faq.q" placeholder="Question in English..."
+                class="w-full px-3 py-2 bg-slate-900 border border-white/10 rounded-xl text-xs text-white outline-none focus:border-indigo-500" />
+              <input type="text" [(ngModel)]="faq.q_hi" placeholder="प्रश्न (हिंदी में)..."
+                class="w-full px-3 py-2 bg-slate-900 border border-white/10 rounded-xl text-xs text-white outline-none focus:border-indigo-500 font-sans" />
+            </div>
+
+            <div class="grid grid-cols-1 sm:grid-cols-2 gap-2">
+              <textarea [(ngModel)]="faq.a" rows="2" placeholder="Answer in English..."
+                class="w-full px-3 py-2 bg-slate-900 border border-white/10 rounded-xl text-xs text-white outline-none focus:border-indigo-500 resize-y"></textarea>
+              <textarea [(ngModel)]="faq.a_hi" rows="2" placeholder="उत्तर (हिंदी में)..."
+                class="w-full px-3 py-2 bg-slate-900 border border-white/10 rounded-xl text-xs text-white outline-none focus:border-indigo-500 resize-y font-sans"></textarea>
+            </div>
+          </div>
+          }
+        </div>
+      </div>
+      }
+
+      <!-- SECTION 4: PROCEDURE ROADMAP -->
+      @if (editorActiveTab() === 'procedure') {
+      <div class="space-y-4 animate-in">
+        <div class="flex items-center justify-between gap-2">
+          <div>
+            <h3 class="text-xs font-bold uppercase tracking-wider text-white">Procedural Stages Roadmap</h3>
+            <p class="text-[11px] text-slate-400">Step-by-step litigation stages with jurisdiction forums and practical
+              notes.</p>
+          </div>
+          <button type="button" (click)="addJourneyStage()" [adminTooltip]="'Append a new procedural court stage'"
+            tooltipPosition="left"
+            class="px-3.5 py-2 bg-emerald-600/20 hover:bg-emerald-600 text-emerald-300 hover:text-white rounded-xl text-xs font-bold border border-emerald-500/30 cursor-pointer transition flex items-center gap-1.5 shrink-0">
+            <admin-icon name="plus" [size]="13"></admin-icon>
+            <span>Add Stage</span>
+          </button>
+        </div>
+
+        <div
+          class="relative pl-6 space-y-4 before:content-[''] before:absolute before:left-2.5 before:top-4 before:bottom-4 before:w-[2px] before:bg-gradient-to-b before:from-emerald-500 before:via-sky-500 before:to-slate-800">
+          @for (stage of form.forumJourney; track idx; let idx = $index) {
+          <div
+            class="relative p-4 rounded-2xl bg-slate-800/60 border border-white/10 space-y-3 hover:border-emerald-500/30 transition">
+            <div
+              class="absolute -left-[27px] top-4 w-4 h-4 rounded-full bg-slate-950 border-2 border-emerald-400 text-[9px] font-mono font-bold text-emerald-300 flex items-center justify-center shadow-md shadow-emerald-500/30">
+              {{ idx + 1 }}
+            </div>
+
+            <div class="flex items-center justify-between text-xs gap-2">
+              <span class="text-emerald-400 font-bold uppercase tracking-wider text-[11px] truncate">
+                Stage #{{ idx + 1 }}: {{ stage.stage || 'New Procedural Step' }}
+              </span>
+
+              <div class="flex items-center gap-1 shrink-0">
+                <button type="button" (click)="moveJourneyStage(idx, 'up')" [disabled]="idx === 0"
+                  aria-label="Move stage up" [adminTooltip]="'Move Stage Up'"
+                  class="p-1 text-slate-400 hover:text-white disabled:opacity-20 bg-transparent border-0 cursor-pointer">
+                  <admin-icon name="chevron-up" [size]="13"></admin-icon>
+                </button>
+                <button type="button" (click)="moveJourneyStage(idx, 'down')"
+                  [disabled]="idx === form.forumJourney.length - 1" aria-label="Move stage down"
+                  [adminTooltip]="'Move Stage Down'"
+                  class="p-1 text-slate-400 hover:text-white disabled:opacity-20 bg-transparent border-0 cursor-pointer">
+                  <admin-icon name="chevron-down" [size]="13"></admin-icon>
+                </button>
+                <button type="button" (click)="duplicateJourneyStage(idx)" aria-label="Duplicate stage"
+                  [adminTooltip]="'Duplicate Stage'"
+                  class="p-1 text-slate-400 hover:text-indigo-300 bg-transparent border-0 cursor-pointer ml-1">
+                  <admin-icon name="copy" [size]="13"></admin-icon>
+                </button>
+                <button type="button" (click)="removeJourneyStage(idx)" aria-label="Delete stage"
+                  [adminTooltip]="'Delete Stage'"
+                  class="p-1 text-slate-400 hover:text-rose-400 bg-transparent border-0 cursor-pointer">
+                  <admin-icon name="trash" [size]="13"></admin-icon>
+                </button>
+              </div>
+            </div>
+
+            <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+              <div class="space-y-1">
+                <label class="text-[9px] font-bold uppercase tracking-wider text-slate-400">Stage Title</label>
+                <input type="text" [(ngModel)]="stage.stage" placeholder="e.g. Filing of Complaint / FIR"
+                  class="w-full px-3 py-2 bg-slate-900 border border-white/10 rounded-xl text-xs text-white outline-none focus:border-indigo-500" />
+              </div>
+              <div class="space-y-1">
+                <label class="text-[9px] font-bold uppercase tracking-wider text-slate-400">Forum / Jurisdiction
+                  Authority</label>
+                <input type="text" [(ngModel)]="stage.forum" placeholder="e.g. Metropolitan Magistrate Court"
+                  class="w-full px-3 py-2 bg-slate-900 border border-white/10 rounded-xl text-xs text-white outline-none focus:border-indigo-500" />
+              </div>
+            </div>
+
+            <div class="space-y-1">
+              <label class="text-[9px] font-bold uppercase tracking-wider text-slate-400">Procedural Note &amp;
+                Timeline</label>
+              <textarea [(ngModel)]="stage.note" rows="2"
+                placeholder="Key documents needed, typical duration, and strategic advice for this stage..."
+                class="w-full px-3 py-2 bg-slate-900 border border-white/10 rounded-xl text-xs text-white outline-none focus:border-indigo-500 resize-y"></textarea>
+            </div>
+          </div>
+          }
+        </div>
+      </div>
+      }
+
+      <!-- SECTION 5: TAXONOMY & ACTS -->
+      @if (editorActiveTab() === 'taxonomy') {
+      <div class="space-y-5 animate-in">
+        <div class="p-4 rounded-2xl bg-slate-800/40 border border-white/5 space-y-2.5">
+          <div class="flex items-center justify-between">
+            <label class="text-[10px] font-bold uppercase tracking-wider text-slate-400">Specialization
+              Subfields</label>
+            <span
+              class="text-[10px] font-mono text-indigo-300 bg-indigo-500/10 px-2 py-0.5 rounded-full border border-indigo-500/20">
+              {{ splitLines(form.subfieldsText).length }} Subfields
+            </span>
+          </div>
+          <textarea [(ngModel)]="form.subfieldsText" rows="3"
+            placeholder="NDPS Cases&#10;Bail &amp; Anticipatory Bail&#10;White Collar Crime&#10;Criminal Appeals"
+            class="w-full px-3.5 py-2.5 bg-slate-900 border border-white/10 rounded-xl text-xs text-white outline-none focus:border-indigo-500 font-mono resize-y"></textarea>
+          <div class="flex flex-wrap gap-1">
+            @for (item of splitLines(form.subfieldsText); track $index) {
+            <span class="px-2 py-0.5 rounded-md bg-slate-800 text-[10px] text-slate-300 font-mono">{{ item }}</span>
+            }
+          </div>
+        </div>
+
+        <div class="p-4 rounded-2xl bg-slate-800/40 border border-white/5 space-y-2.5">
+          <div class="flex items-center justify-between">
+            <label class="text-[10px] font-bold uppercase tracking-wider text-slate-400">Relevant Bare Acts (Statutory
+              Codes)</label>
+            <span
+              class="text-[10px] font-mono text-sky-300 bg-sky-500/10 px-2 py-0.5 rounded-full border border-sky-500/20">
+              {{ splitLines(form.relevantActsText).length }} Acts Linked
+            </span>
+          </div>
+          <textarea [(ngModel)]="form.relevantActsText" rows="3"
+            placeholder="Bharatiya Nyaya Sanhita (BNS)&#10;Bharatiya Nagarik Suraksha Sanhita (BNSS)&#10;Code of Criminal Procedure (CrPC)"
+            class="w-full px-3.5 py-2.5 bg-slate-900 border border-white/10 rounded-xl text-xs text-white outline-none focus:border-indigo-500 font-mono resize-y"></textarea>
+          <p class="text-[11px] text-slate-500">Short names matching Bare Acts automatically link to the central Indian
+            Code bare act viewer.</p>
+        </div>
+
+        <div class="p-4 rounded-2xl bg-slate-800/40 border border-white/5 space-y-2.5">
+          <div class="flex items-center justify-between">
+            <label class="text-[10px] font-bold uppercase tracking-wider text-slate-400">Typical Forums &amp;
+              Courts</label>
+            <span
+              class="text-[10px] font-mono text-purple-300 bg-purple-500/10 px-2 py-0.5 rounded-full border border-purple-500/20">
+              {{ splitLines(form.typicalForumsText).length }} Forums
+            </span>
+          </div>
+          <textarea [(ngModel)]="form.typicalForumsText" rows="2"
+            placeholder="Sessions Court&#10;High Court&#10;Supreme Court of India"
+            class="w-full px-3.5 py-2.5 bg-slate-900 border border-white/10 rounded-xl text-xs text-white outline-none focus:border-indigo-500 font-mono resize-y"></textarea>
+        </div>
+
+        <div class="p-4 rounded-2xl bg-slate-800/40 border border-white/5 space-y-2.5">
+          <div class="flex items-center justify-between">
+            <label class="text-[10px] font-bold uppercase tracking-wider text-slate-400">Search Aliases &amp; Advocate
+              Match Terms</label>
+            <span
+              class="text-[10px] font-mono text-emerald-300 bg-emerald-500/10 px-2 py-0.5 rounded-full border border-emerald-500/20">
+              {{ splitLines(form.aliasesText).length }} Search Aliases
+            </span>
+          </div>
+          <textarea [(ngModel)]="form.aliasesText" rows="3"
+            placeholder="Criminal Defense&#10;Criminal Lawyer&#10;FIR Quashing"
+            class="w-full px-3.5 py-2.5 bg-slate-900 border border-white/10 rounded-xl text-xs text-white outline-none focus:border-indigo-500 font-mono resize-y"></textarea>
+          <p class="text-[11px] text-slate-500">Powers auto-matching between citizen search queries and verified lawyer
+            profiles.</p>
+        </div>
+
+        <div class="p-4 rounded-2xl bg-slate-800/40 border border-white/5 space-y-2.5">
+          <div class="flex items-center justify-between">
+            <label class="text-[10px] font-bold uppercase tracking-wider text-slate-400">Client Documents
+              Checklist</label>
+            <span
+              class="text-[10px] font-mono text-amber-300 bg-amber-500/10 px-2 py-0.5 rounded-full border border-amber-500/20">
+              {{ splitLines(form.documentsChecklistText).length }} Documents
+            </span>
+          </div>
+          <textarea [(ngModel)]="form.documentsChecklistText" rows="3"
+            placeholder="Certified copy of FIR / Complaint&#10;Identity and Address Proof&#10;Case diary notes"
+            class="w-full px-3.5 py-2.5 bg-slate-900 border border-white/10 rounded-xl text-xs text-white outline-none focus:border-indigo-500 font-mono resize-y"></textarea>
+        </div>
+      </div>
+      }
+
+      <!-- SECTION 6: LIVE PREVIEW -->
+      @if (editorActiveTab() === 'preview') {
+      <div class="space-y-5 animate-in">
+        <div
+          class="p-4 rounded-2xl bg-indigo-500/10 border border-indigo-500/20 text-xs text-indigo-300 flex items-center justify-between">
+          <span>Live preview of how this practice area will render in the public portal.</span>
+          <span class="text-xs font-mono font-bold">{{ completenessScore }}% Complete</span>
+        </div>
+
+        <div class="p-6 rounded-2xl bg-slate-950 border border-white/10 shadow-2xl space-y-4 relative overflow-hidden">
+          <div class="flex items-start justify-between gap-4">
+            <div class="flex items-center gap-3.5">
+              <div class="w-12 h-12 rounded-2xl flex items-center justify-center border shadow-md"
+                [ngClass]="selectedAccent.bgClass + ' ' + selectedAccent.textClass + ' ' + selectedAccent.borderClass">
+                <admin-icon [name]="asIconName(form.icon)" [size]="22"></admin-icon>
+              </div>
+              <div>
+                <span class="text-[10px] font-bold uppercase tracking-wider text-indigo-400">{{ form.category ||
+                  'Taxonomy Category' }}</span>
+                <h3 class="text-base font-black text-white mt-0.5">
+                  {{ form.name || 'Untitled Practice Area' }}
+                  @if (form.name_hi) {
+                  <span class="text-xs font-normal text-slate-400">({{ form.name_hi }})</span>
+                  }
+                </h3>
+              </div>
+            </div>
+
+            <div class="flex items-center gap-1.5">
+              @if (form.isFeatured) {
+              <span
+                class="px-2.5 py-0.5 rounded-full text-[10px] font-bold bg-purple-500/15 text-purple-300 border border-purple-500/25">Featured</span>
+              }
+              @if (form.popular) {
+              <span
+                class="px-2.5 py-0.5 rounded-full text-[10px] font-bold bg-amber-500/15 text-amber-300 border border-amber-500/25">Popular</span>
+              }
+            </div>
+          </div>
+
+          @if (form.tagline) {
+          <p class="text-xs text-slate-300 italic">"{{ form.tagline }}"</p>
+          }
+
+          <p class="text-xs text-slate-400 leading-relaxed">
+            {{ form.description || 'No description provided yet.' }}
+          </p>
+
+          <div class="flex flex-wrap items-center gap-2 pt-2 border-t border-white/5">
+            <span
+              class="px-2.5 py-1 rounded-lg bg-slate-900 border border-white/5 text-[11px] text-slate-300 font-mono">
+              {{ splitLines(form.subfieldsText).length }} Subfields
+            </span>
+            <span
+              class="px-2.5 py-1 rounded-lg bg-slate-900 border border-white/5 text-[11px] text-slate-300 font-mono">
+              {{ splitLines(form.relevantActsText).length }} Bare Acts
+            </span>
+            <span
+              class="px-2.5 py-1 rounded-lg bg-slate-900 border border-white/5 text-[11px] text-slate-300 font-mono">
+              {{ validFaqsCount }} FAQs
+            </span>
+            <span
+              class="px-2.5 py-1 rounded-lg bg-slate-900 border border-white/5 text-[11px] text-slate-300 font-mono">
+              {{ validStagesCount }} Procedural Steps
+            </span>
+          </div>
+        </div>
+      </div>
+      }
+
+    </div>
+
+    <!-- ═══ Footer Step Navigator & Save Bar ═══ -->
+    <div class="p-4 sm:p-5 border-t border-white/10 bg-slate-950/95 flex items-center justify-between gap-3 flex-wrap">
+      <div class="flex items-center gap-2">
+        <button type="button" (click)="prevTab()" [disabled]="currentTabIndex === 0"
+          [adminTooltip]="'Previous section tab'" tooltipPosition="top"
+          class="px-3.5 py-2 bg-slate-800/80 hover:bg-slate-700 disabled:opacity-30 disabled:cursor-not-allowed text-slate-300 text-xs font-semibold rounded-xl transition cursor-pointer border border-white/10 flex items-center gap-1">
+          <admin-icon name="arrow-left" [size]="12"></admin-icon>
+          <span>Back</span>
+        </button>
+
+        @if (currentTabIndex < tabList.length - 1) { <button type="button" (click)="nextTab()"
+          [adminTooltip]="'Continue to ' + tabList[currentTabIndex + 1].label" tooltipPosition="top"
+          class="px-3.5 py-2 bg-slate-800 hover:bg-slate-700 text-slate-200 text-xs font-semibold rounded-xl transition cursor-pointer border border-white/10 flex items-center gap-1">
+          <span>Next: {{ tabList[currentTabIndex + 1].label }}</span>
+          <admin-icon name="arrow-right" [size]="12"></admin-icon>
+          </button>
+          }
+      </div>
+
+      <div class="flex items-center gap-2.5">
+        <button type="button" (click)="requestClose()" [adminTooltip]="'Cancel and close editor (Esc)'"
+          tooltipPosition="top"
+          class="px-4 py-2.5 bg-slate-800/60 hover:bg-slate-800 text-slate-400 hover:text-white text-xs font-semibold rounded-xl transition cursor-pointer border border-white/10">
+          Cancel
+        </button>
+        <button type="button" (click)="saveArea()" [disabled]="isSaving()"
+          [adminTooltip]="mode === 'create' ? 'Create and save practice area (Ctrl+S)' : 'Save editorial changes (Ctrl+S)'"
+          tooltipPosition="top"
+          class="px-6 py-2.5 bg-gradient-to-r from-indigo-500 via-indigo-600 to-purple-600 hover:from-indigo-400 hover:to-purple-500 disabled:opacity-50 text-white text-xs font-bold rounded-xl transition cursor-pointer border-0 flex items-center gap-2 shadow-lg shadow-indigo-500/25">
+          @if (isSaving()) {
+          <admin-icon name="refresh" [size]="14" cssClass="animate-spin"></admin-icon>
+          <span>Saving Changes...</span>
+          } @else {
+          <admin-icon name="check-circle" [size]="15"></admin-icon>
+          <span>{{ mode === 'create' ? 'Create Practice Area' : 'Save Changes' }}</span>
+          }
+        </button>
+      </div>
+    </div>
+
+  </div>
+</div>
+}

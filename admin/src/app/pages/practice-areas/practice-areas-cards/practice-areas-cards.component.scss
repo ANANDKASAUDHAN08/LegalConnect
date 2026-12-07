@@ -1,0 +1,116 @@
+:host {
+  display: block;
+  width: 100%;
+}
+
+/* ── Glassmorphism Cards ── */
+.glass-panel {
+  background: rgba(15, 23, 42, 0.75);
+  backdrop-filter: blur(16px);
+  -webkit-backdrop-filter: blur(16px);
+  border: 1px solid rgba(255, 255, 255, 0.08);
+}
+
+.glass-panel-hover {
+  transition: all 0.3s cubic-bezier(0.16, 1, 0.3, 1);
+
+  &:hover {
+    border-color: rgba(255, 255, 255, 0.16);
+    box-shadow:
+      0 12px 36px -8px rgba(0, 0, 0, 0.5),
+      0 0 0 1px rgba(99, 102, 241, 0.08);
+    transform: translateY(-2px);
+  }
+}
+
+/* ── Accent Left Border Strips ── */
+.accent-strip {
+  position: relative;
+
+  &::before {
+    content: '';
+    position: absolute;
+    left: 0;
+    top: 0.75rem;
+    bottom: 0.75rem;
+    width: 3px;
+    border-radius: 9999px;
+    transition: height 0.3s ease;
+  }
+
+  &.strip-blue::before {
+    background: #3b82f6;
+  }
+
+  &.strip-emerald::before {
+    background: #10b981;
+  }
+
+  &.strip-amber::before {
+    background: #f59e0b;
+  }
+
+  &.strip-purple::before {
+    background: #a855f7;
+  }
+
+  &.strip-rose::before {
+    background: #f43f5e;
+  }
+
+  &.strip-cyan::before {
+    background: #06b6d4;
+  }
+
+  &.strip-indigo::before {
+    background: #6366f1;
+  }
+}
+
+/* ── CSS Health Ring ── */
+.health-ring-css {
+  position: relative;
+  width: 14px;
+  height: 14px;
+  border-radius: 9999px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+
+  &::after {
+    content: '';
+    width: 8px;
+    height: 8px;
+    border-radius: 9999px;
+    background: #0f172a;
+  }
+}
+
+/* ── Drag Handle ── */
+.drag-handle {
+  opacity: 0.45;
+  cursor: grab;
+  transition: opacity 0.2s ease;
+
+  &:hover {
+    opacity: 0.9;
+  }
+
+  &:active {
+    cursor: grabbing;
+    opacity: 1;
+  }
+}
+
+:host-context([data-theme="light"]) {
+  .glass-panel {
+    background: rgba(255, 255, 255, 0.96);
+    border-color: rgba(15, 23, 42, 0.1);
+    box-shadow: 0 6px 24px -6px rgba(15, 23, 42, 0.1);
+  }
+
+  .health-ring-css::after {
+    background: #ffffff;
+  }
+}

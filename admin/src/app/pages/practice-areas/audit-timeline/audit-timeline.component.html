@@ -1,0 +1,232 @@
+@if (isLoading) {
+<div class="py-4 space-y-3" aria-busy="true" aria-label="Loading editorial audit history">
+  @for (i of [1,2,3]; track i) {
+  <div class="p-4 rounded-xl bg-slate-800/40 border border-white/5 space-y-2.5">
+    <div class="flex items-center justify-between gap-2">
+      <div class="flex items-center gap-2">
+        <admin-skeleton width="36px" height="20px" borderRadius="6px"></admin-skeleton>
+        <admin-skeleton width="130px" height="14px" borderRadius="4px"></admin-skeleton>
+        <admin-skeleton width="64px" height="18px" borderRadius="9999px"></admin-skeleton>
+      </div>
+      <admin-skeleton width="110px" height="12px" borderRadius="4px"></admin-skeleton>
+    </div>
+    <admin-skeleton width="85%" height="12px" borderRadius="4px"></admin-skeleton>
+    <admin-skeleton width="45%" height="10px" borderRadius="4px"></admin-skeleton>
+  </div>
+  }
+</div>
+} @else if (entries.length === 0) {
+<div class="py-12 px-6 rounded-2xl bg-slate-800/35 border border-white/5 text-center space-y-3">
+  <div class="w-12 h-12 rounded-2xl flex items-center justify-center mx-auto border"
+    [ngClass]="tone === 'purple' ? 'bg-purple-500/10 border-purple-500/20 text-purple-400' : 'bg-indigo-500/10 border-indigo-500/20 text-indigo-400'">
+    <admin-icon name="shield-check" [size]="24"></admin-icon>
+  </div>
+  <div>
+    <h4 class="text-sm font-bold text-white">Baseline Taxonomy Version</h4>
+    <p class="text-xs text-slate-400 max-w-md mx-auto mt-1 leading-relaxed">
+      No previous editorial modifications recorded yet for
+      <span class="text-slate-200 font-semibold">{{ areaName || 'this practice area' }}</span>.
+      All future updates made by administrators to descriptions, FAQs, procedural stages, and statutory bare acts
+      will be tracked here in real time.
+    </p>
+  </div>
+  @if (showEmptyActions) {
+  <div class="pt-2 flex items-center justify-center gap-2 flex-wrap">
+    <button type="button" (click)="editRequested.emit()"
+      [adminTooltip]="'Edit taxonomy fields and create a tracked revision'" tooltipPosition="top"
+      class="px-3.5 py-1.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-xs font-semibold text-slate-300 hover:text-white border border-white/10 transition cursor-pointer inline-flex items-center gap-1.5">
+      <admin-icon name="edit" [size]="12"></admin-icon>
+      <span>{{ showOpenInDrawerAction ? 'Edit Practice Area' : 'Make First Edit' }}</span>
+    </button>
+    @if (showOpenInDrawerAction) {
+    <button type="button" (click)="openInDrawerRequested.emit()"
+      [adminTooltip]="'Inspect full dossier and audit history in side drawer'" tooltipPosition="top"
+      class="px-3.5 py-1.5 rounded-xl bg-indigo-600 hover:bg-indigo-500 text-xs font-semibold text-white shadow-md shadow-indigo-600/30 transition cursor-pointer border-0 inline-flex items-center gap-1.5">
+      <admin-icon name="eye" [size]="12"></admin-icon>
+      <span>Open in Full Preview Drawer</span>
+    </button>
+    }
+  </div>
+  }
+</div>
+} @else {
+<div
+  class="relative pl-6 space-y-4 before:content-[''] before:absolute before:left-2 before:top-2 before:bottom-2 before:w-[2px] before:bg-gradient-to-b"
+  [ngClass]="tone === 'purple' ? 'before:from-purple-500 before:via-indigo-500 before:to-slate-800' : 'before:from-indigo-500 before:via-purple-500 before:to-slate-800'">
+  @for (entry of entries; track entry.id) {
+  <div class="relative p-4 rounded-xl bg-slate-800/60 border border-white/5 space-y-2.5 transition"
+    [ngClass]="tone === 'purple' ? 'hover:border-purple-500/30' : 'hover:border-indigo-500/30'">
+    <div class="absolute -left-[27px] top-4 w-3.5 h-3.5 rounded-full bg-slate-900 border-2 shadow-sm"
+      [ngClass]="tone === 'purple' ? 'border-purple-400 shadow-purple-500/50' : 'border-indigo-400 shadow-indigo-500/50'">
+    </div>
+
+    <div class="flex items-center justify-between gap-2 flex-wrap text-xs">
+      <div class="flex items-center gap-2 flex-wrap">
+        <span [adminTooltip]="'Schema revision v' + entry.version" tooltipPosition="top"
+          class="px-2 py-0.5 rounded text-[10px] font-bold border font-mono cursor-default"
+          [ngClass]="tone === 'purple' ? 'bg-purple-500/15 text-purple-300 border-purple-500/30' : 'bg-indigo-500/15 text-indigo-300 border-indigo-500/30'">
+          v{{ entry.version }}
+        </span>
+        <span class="font-bold text-white text-xs">{{ entry.fieldLabel }}</span>
+        <span [adminTooltip]="'Editorial action: ' + entry.actionLabel" tooltipPosition="top"
+          class="px-2 py-0.5 rounded-full text-[10px] font-bold border cursor-default"
+          [ngClass]="getActionBadgeClass(entry.actionTone)">
+          {{ entry.actionLabel }}
+        </span>
+      </div>
+      <span class="text-[10px] text-slate-400 font-mono" [adminTooltip]="entry.editedAt | date:'full'"
+        tooltipPosition="top">
+        {{ entry.editedAt | date:'medium' }}
+      </span>
+    </div>
+
+    <div class="text-xs font-medium text-slate-100 leading-relaxed">{{ entry.summary }}</div>
+
+    <div class="flex items-center justify-between gap-2 flex-wrap text-[11px] text-slate-400">
+      <span class="flex items-center gap-1">
+        <admin-icon name="user" [size]="11" cssClass="text-slate-500"></admin-icon>
+        <span>Edited by <span class="text-slate-300 font-semibold">{{ entry.actor }}</span></span>
+      </span>
+      @if (entry.customNote) {
+      <span class="italic text-slate-300">"{{ entry.customNote }}"</span>
+      }
+    </div>
+
+    @if (entry.kind === 'status' && entry.statusDiff; as sd) {
+    <div class="pt-2.5 border-t border-white/5 flex items-center gap-2 flex-wrap text-[11px]">
+      <span class="px-2.5 py-1 rounded-lg border font-medium flex items-center gap-1.5"
+        [ngClass]="getStatusPillClass(sd.beforeTone)">
+        @if (sd.beforeHex) {
+        <span class="w-2.5 h-2.5 rounded-full shrink-0" [style.background-color]="sd.beforeHex"></span>
+        }
+        <span>{{ sd.beforeLabel }}</span>
+      </span>
+      <admin-icon name="arrow-right" [size]="12" cssClass="text-slate-400 shrink-0"></admin-icon>
+      <span class="px-2.5 py-1 rounded-lg border font-semibold flex items-center gap-1.5"
+        [ngClass]="getStatusPillClass(sd.afterTone)">
+        @if (sd.afterHex) {
+        <span class="w-2.5 h-2.5 rounded-full shrink-0" [style.background-color]="sd.afterHex"></span>
+        }
+        <span>{{ sd.afterLabel }}</span>
+      </span>
+    </div>
+    }
+
+    @if (entry.kind === 'text-diff' && entry.textDiff; as td) {
+    <div class="pt-2.5 border-t border-white/5 space-y-2">
+      <div class="p-3 rounded-lg bg-slate-950/60 border border-white/10 space-y-1.5">
+        <div class="flex items-center justify-between text-[9px] font-bold uppercase tracking-wider text-slate-400">
+          <span>{{ td.isFullAdd ? 'Added Content' : td.isFullRemove ? 'Removed Content' : 'Inline Comparison' }}</span>
+          @if (!td.isFullAdd && !td.isFullRemove) {
+          <span class="flex items-center gap-2 font-medium normal-case text-[10px]">
+            <span class="text-rose-300">Red = Removed</span>
+            <span class="text-slate-600">&bull;</span>
+            <span class="text-emerald-300">Green = Added</span>
+          </span>
+          }
+        </div>
+        <div class="text-xs leading-relaxed break-words">
+          @for (tok of td.tokens; track $index) {
+          <span class="whitespace-pre-line" [ngClass]="getDiffTokenClass(tok.type)">{{ tok.text }}</span>
+          }
+        </div>
+      </div>
+      @if (td.showCompactComparison) {
+      <div class="flex items-center gap-2 flex-wrap text-[11px] text-slate-400 px-1">
+        <span class="text-rose-300/80 line-through">{{ td.beforeText }}</span>
+        <admin-icon name="arrow-right" [size]="11" cssClass="text-slate-500 shrink-0"></admin-icon>
+        <span class="text-emerald-300 font-semibold">{{ td.afterText }}</span>
+      </div>
+      }
+    </div>
+    }
+
+    @if (entry.kind === 'list-diff' && entry.listDiff; as ld) {
+    <div class="pt-2.5 border-t border-white/5 space-y-2 text-[11px]">
+      @if (ld.added.length > 0 || ld.removed.length > 0) {
+      <div class="flex flex-wrap gap-1.5">
+        @for (item of ld.added; track $index) {
+        <span
+          class="px-2 py-0.5 rounded-md bg-emerald-500/15 text-emerald-300 border border-emerald-500/30 font-medium">
+          + {{ item }}
+        </span>
+        }
+        @for (item of ld.removed; track $index) {
+        <span class="px-2 py-0.5 rounded-md bg-rose-500/15 text-rose-300 border border-rose-500/30 line-through">
+          &minus; {{ item }}
+        </span>
+        }
+      </div>
+      } @else if (ld.reordered) {
+      <div class="flex flex-wrap gap-1.5">
+        @for (item of ld.currentItems; track $index) {
+        <span class="px-2 py-0.5 rounded-md bg-sky-500/10 text-sky-200 border border-sky-500/25 font-mono text-[10px]">
+          {{ $index + 1 }}. {{ item }}
+        </span>
+        }
+      </div>
+      }
+      @if (ld.unchangedCount > 0) {
+      <div class="text-[10px] text-slate-500">
+        {{ ld.unchangedCount }} {{ ld.unchangedCount === 1 ? 'item' : 'items' }} unchanged
+      </div>
+      }
+    </div>
+    }
+
+    @if (entry.kind === 'structured-diff' && entry.structuredDiff; as sdiff) {
+    <div class="pt-2.5 border-t border-white/5 space-y-2 text-[11px]">
+      @for (item of sdiff.changes; track $index) {
+      <div class="p-3 rounded-lg bg-slate-950/60 border border-white/10 space-y-1.5">
+        <div class="flex items-center justify-between gap-2 flex-wrap">
+          <div class="flex items-center gap-2 min-w-0">
+            @if (item.status === 'added') {
+            <span
+              class="px-1.5 py-0.5 rounded text-[9px] font-bold uppercase bg-emerald-500/15 text-emerald-300 border border-emerald-500/30">Added</span>
+            } @else if (item.status === 'removed') {
+            <span
+              class="px-1.5 py-0.5 rounded text-[9px] font-bold uppercase bg-rose-500/15 text-rose-300 border border-rose-500/30">Removed</span>
+            } @else {
+            <span
+              class="px-1.5 py-0.5 rounded text-[9px] font-bold uppercase bg-sky-500/15 text-sky-300 border border-sky-500/30">Modified</span>
+            }
+            <span class="font-semibold text-white truncate"
+              [ngClass]="item.status === 'removed' ? 'line-through text-rose-200/80' : ''">
+              {{ item.title }}
+            </span>
+          </div>
+          @if (item.subtitle) {
+          <span class="text-[10px] font-mono text-indigo-300">{{ item.subtitle }}</span>
+          }
+        </div>
+
+        @if (item.details) {
+        <p class="text-[11px] leading-relaxed whitespace-pre-line"
+          [ngClass]="item.status === 'removed' ? 'text-rose-200/70 line-through' : 'text-slate-300'">
+          {{ item.details }}
+        </p>
+        }
+
+        @if (item.fieldDiffs && item.fieldDiffs.length > 0) {
+        <div class="space-y-1.5 pt-1">
+          @for (fd of item.fieldDiffs; track fd.label) {
+          <div class="text-[11px] leading-relaxed break-words">
+            <span class="text-[10px] font-bold uppercase text-slate-400 mr-1.5">{{ fd.label }}:</span>
+            @for (tok of fd.tokens; track $index) {
+            <span class="whitespace-pre-line" [ngClass]="getDiffTokenClass(tok.type)">{{ tok.text }}</span>
+            }
+          </div>
+          }
+        </div>
+        }
+      </div>
+      }
+      @if (sdiff.unchangedCount > 0) {
+      <div class="text-[10px] text-slate-500">{{ sdiff.unchangedCount }} unchanged</div>
+      }
+    </div>
+    }
+  </div>
+  }
+</div>
+}

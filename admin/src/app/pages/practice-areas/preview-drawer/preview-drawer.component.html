@@ -1,0 +1,719 @@
+@if (isOpen && displayArea) {
+<div role="dialog" aria-modal="true" aria-labelledby="preview-drawer-title"
+  class="fixed inset-0 z-[1050] flex justify-end bg-black/75 backdrop-blur-md drawer-backdrop" (click)="close()">
+  <div
+    class="w-full max-w-3xl bg-slate-900 border-l border-white/10 h-full flex flex-col shadow-2xl overflow-hidden drawer-slide-in relative"
+    (click)="$event.stopPropagation()">
+
+    <div class="absolute -top-16 right-0 w-80 h-32 blur-3xl rounded-full pointer-events-none opacity-25"
+      [ngClass]="getAccentClasses(displayArea.accent).bg"></div>
+
+    <!-- ═══ Hero Header ═══ -->
+    <div class="px-4 sm:px-6 py-3.5 border-b border-white/10 bg-slate-950/90 flex flex-col gap-2.5 relative">
+      <div class="flex items-center justify-between gap-3 flex-wrap sm:flex-nowrap">
+        <div class="flex items-center gap-3 min-w-0 flex-1">
+          <div class="w-11 h-11 rounded-xl flex items-center justify-center shrink-0 border shadow-xl"
+            [ngClass]="getAccentClasses(displayArea.accent).bg + ' ' + getAccentClasses(displayArea.accent).text + ' ' + getAccentClasses(displayArea.accent).border">
+            <admin-icon [name]="asIconName(displayArea.icon)" [size]="21"></admin-icon>
+          </div>
+
+          <div class="min-w-0 flex-1">
+            <div class="flex items-center gap-1.5 flex-wrap leading-none">
+              <span class="text-[11px] font-bold uppercase tracking-wider text-indigo-400">
+                {{ displayArea.category }}
+              </span>
+              <span class="text-slate-600 text-[11px]">&bull;</span>
+              <span [adminTooltip]="'Current catalog schema revision'" tooltipPosition="top"
+                class="text-[10px] font-mono text-slate-400 bg-slate-800/80 px-1.5 py-0.5 rounded border border-white/5 leading-none cursor-default">
+                v{{ displayArea.version || 1 }}
+              </span>
+              <button type="button" (click)="copySlug()"
+                [adminTooltip]="copiedSlug() ? 'Copied!' : 'Copy Slug ID to clipboard'" tooltipPosition="top"
+                class="px-1.5 py-0.5 rounded text-[10px] font-mono bg-slate-800/80 hover:bg-slate-700 text-slate-300 border border-white/5 cursor-pointer transition inline-flex items-center gap-1 leading-none">
+                <admin-icon [name]="copiedSlug() ? 'check' : 'copy'" [size]="10"></admin-icon>
+                <span>/{{ displayArea.id }}</span>
+              </button>
+            </div>
+
+            <h2 id="preview-drawer-title"
+              class="text-lg font-black text-white mt-0.5 leading-tight flex items-baseline gap-2 flex-wrap">
+              <span>{{ displayArea.name }}</span>
+              @if (displayArea.name_hi) {
+              <span class="text-xs font-normal text-slate-400 font-sans">({{ displayArea.name_hi }})</span>
+              }
+            </h2>
+
+            @if (displayArea.tagline) {
+            <p class="text-[11px] text-slate-300 italic mt-0.5 leading-snug">"{{ displayArea.tagline }}"</p>
+            }
+          </div>
+        </div>
+
+        <div class="flex items-center gap-2 shrink-0 ml-auto sm:ml-0">
+          <button type="button" (click)="openLivePortal()"
+            [adminTooltip]="displayArea.isPublished !== false ? 'Open this practice area live on the citizen portal' : 'Currently Draft — publish first to view on citizen portal'"
+            tooltipPosition="top"
+            class="h-9 px-3 rounded-xl bg-slate-800/80 hover:bg-slate-700 text-cyan-300 hover:text-white text-xs font-bold transition cursor-pointer border border-white/10 inline-flex items-center justify-center gap-1.5 leading-none">
+            <admin-icon name="external-link" [size]="13"></admin-icon>
+            <span class="hidden sm:inline">Live Portal</span>
+          </button>
+          <button type="button" (click)="requestEdit()" [adminTooltip]="'Open taxonomy editor for ' + displayArea.name"
+            tooltipPosition="top"
+            class="h-9 px-3.5 rounded-xl bg-gradient-to-r from-indigo-600 to-purple-600 hover:from-indigo-500 hover:to-purple-500 text-white text-xs font-bold transition cursor-pointer border-0 inline-flex items-center justify-center gap-1.5 leading-none shadow-md shadow-indigo-600/30">
+            <admin-icon name="edit" [size]="13"></admin-icon>
+            <span>Edit Taxonomy</span>
+          </button>
+          <button type="button" (click)="close()" aria-label="Close preview drawer"
+            [adminTooltip]="'Close Preview (Esc)'" tooltipPosition="left"
+            class="w-9 h-9 inline-flex items-center justify-center leading-none shrink-0 text-slate-400 hover:text-white rounded-xl bg-slate-800/60 hover:bg-slate-800 border border-white/5 cursor-pointer transition">
+            <admin-icon name="x" [size]="16"></admin-icon>
+          </button>
+        </div>
+      </div>
+
+      <!-- Quick KPI Ribbon -->
+      <div class="grid grid-cols-2 sm:grid-cols-4 gap-2 pt-2.5 border-t border-white/5">
+        <div
+          class="px-2.5 py-1.5 rounded-xl bg-slate-900/80 border border-white/5 flex items-center gap-2 cursor-default"
+          [adminTooltip]="displayArea.isPublished !== false ? 'Visible to citizens on the public portal' : 'Hidden draft only visible in Admin'"
+          tooltipPosition="top">
+          <span class="w-2.5 h-2.5 rounded-full shrink-0"
+            [ngClass]="displayArea.isPublished !== false ? 'bg-emerald-400 shadow-sm shadow-emerald-400/50' : 'bg-slate-500'"></span>
+          <div>
+            <div class="text-[9px] font-bold uppercase tracking-wider text-slate-400 leading-tight">Publication</div>
+            <div class="text-xs font-bold text-white leading-tight mt-0.5">{{ displayArea.isPublished !== false ? 'Live
+              on Portal' : 'Draft Only' }}</div>
+          </div>
+        </div>
+
+        <div
+          class="px-2.5 py-1.5 rounded-xl bg-slate-900/80 border border-white/5 flex items-center gap-2 cursor-default"
+          [adminTooltip]="(displayArea.advocateCount || 0) + ' verified advocates mapped via specialization or aliases'"
+          tooltipPosition="top">
+          <admin-icon name="users" [size]="14" cssClass="text-sky-400 shrink-0"></admin-icon>
+          <div>
+            <div class="text-[9px] font-bold uppercase tracking-wider text-slate-400 leading-tight">Supply Coverage
+            </div>
+            <div class="text-xs font-bold text-white leading-tight mt-0.5">{{ displayArea.advocateCount || 0 }}
+              Advocates</div>
+          </div>
+        </div>
+
+        <div
+          class="px-2.5 py-1.5 rounded-xl bg-slate-900/80 border border-white/5 flex items-center gap-2 cursor-default"
+          [adminTooltip]="(displayArea.relevantActs || []).length + ' statutory Bare Acts linked'"
+          tooltipPosition="top">
+          <admin-icon name="scale" [size]="14" cssClass="text-indigo-400 shrink-0"></admin-icon>
+          <div>
+            <div class="text-[9px] font-bold uppercase tracking-wider text-slate-400 leading-tight">Bare Acts</div>
+            <div class="text-xs font-bold text-white leading-tight mt-0.5">{{ (displayArea.relevantActs || []).length }}
+              Acts Linked</div>
+          </div>
+        </div>
+
+        <div
+          class="px-2.5 py-1.5 rounded-xl bg-slate-900/80 border border-white/5 flex items-center gap-2 cursor-default"
+          [adminTooltip]="historyLogs().length + ' meaningful editorial revisions recorded'" tooltipPosition="top">
+          <admin-icon name="clock" [size]="14" cssClass="text-purple-400 shrink-0"></admin-icon>
+          <div>
+            <div class="text-[9px] font-bold uppercase tracking-wider text-slate-400 leading-tight">Revisions</div>
+            @if (isHistoryLoading()) {
+            <admin-skeleton width="64px" height="14px" borderRadius="4px"></admin-skeleton>
+            } @else {
+            <div class="text-xs font-bold text-white leading-tight mt-0.5">{{ historyLogs().length }} Recorded</div>
+            }
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- ═══ Simulation Engine Toolbar (Perspective & Language) ═══ -->
+    <div
+      class="px-4 sm:px-6 py-2.5 bg-slate-950/60 border-b border-white/5 flex items-center justify-between text-xs flex-wrap gap-2">
+      <div class="flex items-center gap-2.5">
+        <span class="text-[10px] text-slate-400 uppercase font-bold tracking-wider flex items-center gap-1">
+          <admin-icon name="sliders" [size]="11"></admin-icon>
+          <span>Perspective:</span>
+        </span>
+        <div class="flex rounded-xl bg-slate-900 p-0.5 border border-white/10 shadow-inner">
+          <button type="button" (click)="jargonMode.set('legal')"
+            [adminTooltip]="'Preview technical statutory terminology for advocates'" tooltipPosition="top"
+            [ngClass]="jargonMode() === 'legal' ? 'bg-indigo-600 text-white shadow-sm' : 'text-slate-400 hover:text-white'"
+            class="px-2.5 py-1 text-[11px] font-bold rounded-lg cursor-pointer border-0 transition flex items-center gap-1">
+            <admin-icon name="scale" [size]="11"></admin-icon>
+            <span>Statutory Legal</span>
+          </button>
+          <button type="button" (click)="jargonMode.set('simple')"
+            [adminTooltip]="'Preview plain-language, jargon-free explanation for citizens'" tooltipPosition="top"
+            [ngClass]="jargonMode() === 'simple' ? 'bg-emerald-600 text-white shadow-sm' : 'text-slate-400 hover:text-white'"
+            class="px-2.5 py-1 text-[11px] font-bold rounded-lg cursor-pointer border-0 transition flex items-center gap-1">
+            <admin-icon name="user" [size]="11"></admin-icon>
+            <span>Plain Citizen</span>
+          </button>
+        </div>
+      </div>
+
+      <div class="flex items-center gap-2.5 flex-wrap">
+        @if (isSensitiveDisplay()) {
+        <button type="button" (click)="discreetPreview.set(!discreetPreview())"
+          [adminTooltip]="'Simulate client-side Discreet Privacy Banner for sensitive areas'" tooltipPosition="top"
+          [ngClass]="discreetPreview() ? 'bg-rose-600 text-white border-rose-500 shadow-sm' : 'bg-rose-500/10 text-rose-300 border-rose-500/30 hover:bg-rose-500/20'"
+          class="px-2.5 py-1 text-[11px] font-bold rounded-xl border cursor-pointer transition inline-flex items-center gap-1.5">
+          <admin-icon name="shield" [size]="11"></admin-icon>
+          <span>{{ discreetPreview() ? 'Discreet Preview ON' : 'Preview Discreet' }}</span>
+        </button>
+        }
+
+        <span class="text-[10px] text-slate-400 uppercase font-bold tracking-wider">Language:</span>
+        <div class="flex rounded-xl bg-slate-900 p-0.5 border border-white/10 shadow-inner">
+          <button type="button" (click)="lang.set('en')" [adminTooltip]="'Switch preview to English copy'"
+            tooltipPosition="top"
+            [ngClass]="lang() === 'en' ? 'bg-slate-700 text-white shadow-sm' : 'text-slate-400 hover:text-white'"
+            class="px-2.5 py-1 text-[11px] font-bold rounded-lg cursor-pointer border-0 transition">
+            EN
+          </button>
+          <button type="button" (click)="lang.set('hi')" [adminTooltip]="'Switch preview to Hindi (हिंदी) copy'"
+            tooltipPosition="top"
+            [ngClass]="lang() === 'hi' ? 'bg-slate-700 text-white shadow-sm' : 'text-slate-400 hover:text-white'"
+            class="px-2.5 py-1 text-[11px] font-bold rounded-lg cursor-pointer border-0 transition">
+            HI (हिंदी)
+          </button>
+        </div>
+      </div>
+    </div>
+
+    <!-- ═══ Detail Tabs ═══ -->
+    <admin-scrollable-tabs [activeTabKey]="activeTab()" ariaLabel="Practice area details tabs"
+      scrollerClass="px-4 sm:px-6 py-2 gap-1.5" class="border-b border-white/10 bg-slate-950/40">
+      @for (tab of tabList; track tab.id) {
+      <button type="button" role="tab" [attr.aria-selected]="activeTab() === tab.id" [attr.data-tab-key]="tab.id"
+        (click)="activeTab.set(tab.id)" [adminTooltip]="'View ' + tab.label + ' tab'" tooltipPosition="top" [ngClass]="activeTab() === tab.id
+          ? 'bg-indigo-600 text-white shadow-md shadow-indigo-600/30'
+          : 'text-slate-400 hover:text-white hover:bg-slate-800/60'"
+        class="flex items-center gap-1.5 py-2 px-3 rounded-xl text-xs font-bold transition whitespace-nowrap shrink-0 border-0 cursor-pointer">
+        <admin-icon [name]="tab.icon" [size]="13"></admin-icon>
+        <span>{{ tab.label }}</span>
+        @if (tab.id === 'acts' && (displayArea.relevantActs || []).length > 0) {
+        <span class="px-1.5 py-0.5 rounded-full text-[9px] bg-white/20 text-white font-mono">{{
+          (displayArea.relevantActs || []).length }}</span>
+        }
+        @if (tab.id === 'faqs' && (displayArea.faqs || []).length > 0) {
+        <span class="px-1.5 py-0.5 rounded-full text-[9px] bg-white/20 text-white font-mono">{{ (displayArea.faqs ||
+          []).length
+          }}</span>
+        }
+        @if (tab.id === 'procedure' && (displayArea.forumJourney || []).length > 0) {
+        <span class="px-1.5 py-0.5 rounded-full text-[9px] bg-white/20 text-white font-mono">{{
+          (displayArea.forumJourney || []).length }}</span>
+        }
+        @if (tab.id === 'history' && historyLogs().length > 0) {
+        <span class="px-1.5 py-0.5 rounded-full text-[9px] bg-white/20 text-white font-mono">{{ historyLogs().length
+          }}</span>
+        }
+      </button>
+      }
+    </admin-scrollable-tabs>
+
+    <!-- ═══ Drawer Body ═══ -->
+    <div class="flex-1 overflow-y-auto p-4 sm:p-6 space-y-6 custom-scrollbar">
+
+      <!-- TAB: OVERVIEW -->
+      @if (activeTab() === 'overview') {
+      <div class="space-y-5 animate-in">
+        @if (discreetPreview() && isSensitiveDisplay()) {
+        <div class="p-3.5 rounded-2xl bg-rose-950/60 border border-rose-500/40 flex items-center justify-between gap-3">
+          <div class="flex items-center gap-2.5 min-w-0">
+            <div
+              class="w-8 h-8 rounded-xl bg-rose-500/20 border border-rose-500/30 flex items-center justify-center text-rose-300 shrink-0">
+              <admin-icon name="shield" [size]="15"></admin-icon>
+            </div>
+            <div class="min-w-0">
+              <div class="text-xs font-bold text-rose-200">Discreet Mode Active &mdash; Browsing history paused</div>
+              <div class="text-[11px] text-rose-300/80">Client portal suppresses local search/view history for this
+                sensitive legal category.</div>
+            </div>
+          </div>
+          <span
+            class="px-2 py-0.5 rounded-full text-[10px] font-mono font-bold bg-rose-500/20 text-rose-200 border border-rose-500/30 shrink-0">Privacy
+            Shield</span>
+        </div>
+        }
+
+        <div class="p-5 rounded-2xl bg-slate-800/50 border border-white/5 space-y-2.5">
+          <div class="flex items-center justify-between text-[10px] font-bold uppercase tracking-wider">
+            <span [ngClass]="jargonMode() === 'simple' ? 'text-emerald-400' : 'text-indigo-400'"
+              class="flex items-center gap-1.5">
+              <span class="w-2 h-2 rounded-full"
+                [ngClass]="jargonMode() === 'simple' ? 'bg-emerald-400' : 'bg-indigo-400'"></span>
+              <span>{{ jargonMode() === 'simple' ? 'Plain Language Explanation (Citizen View)' : 'Statutory Description
+                (Advocate View)' }}</span>
+            </span>
+            <span class="text-slate-400 font-mono">{{ lang() === 'hi' ? 'Hindi Mode' : 'English Mode' }}</span>
+          </div>
+
+          <p class="text-sm text-slate-200 leading-relaxed font-normal">
+            @if (jargonMode() === 'simple') {
+            @if (lang() === 'hi' && displayArea.simpleDescription_hi) {
+            {{ displayArea.simpleDescription_hi }}
+            } @else if (displayArea.simpleDescription) {
+            {{ displayArea.simpleDescription }}
+            } @else {
+            <span class="text-amber-400 italic">No simple description configured.</span><br />
+            {{ lang() === 'hi' && displayArea.description_hi ? displayArea.description_hi : displayArea.description }}
+            }
+            } @else {
+            {{ lang() === 'hi' && displayArea.description_hi ? displayArea.description_hi : displayArea.description }}
+            }
+          </p>
+        </div>
+
+        <div class="p-4 rounded-2xl bg-slate-800/30 border border-white/5 space-y-2.5">
+          <h4 class="text-[10px] font-bold uppercase tracking-wider text-slate-400">Specialization Domains &amp;
+            Subfields</h4>
+          <div class="flex flex-wrap gap-1.5">
+            @for (sub of displayArea.subfields; track $index) {
+            <span
+              class="px-2.5 py-1 rounded-lg bg-slate-800 text-xs font-semibold text-slate-300 border border-white/5">
+              #{{ sub }}
+            </span>
+            }
+          </div>
+        </div>
+
+        <div class="p-4 rounded-2xl bg-slate-800/30 border border-white/5 space-y-2.5">
+          <h4 class="text-[10px] font-bold uppercase tracking-wider text-slate-400">Search Keywords &amp; Advocate Match
+            Aliases</h4>
+          <div class="flex flex-wrap gap-1.5">
+            @for (alias of displayArea.aliases; track $index) {
+            <span
+              class="px-2.5 py-1 rounded-lg bg-indigo-500/10 text-indigo-300 text-xs font-mono border border-indigo-500/20">
+              "{{ alias }}"
+            </span>
+            }
+          </div>
+        </div>
+
+        <div class="p-4 rounded-2xl bg-slate-800/30 border border-white/5 space-y-2.5">
+          <h4 class="text-[10px] font-bold uppercase tracking-wider text-slate-400">Related Areas in {{
+            displayArea.category }}</h4>
+          <div class="grid grid-cols-1 sm:grid-cols-2 gap-2">
+            @for (rel of relatedAreas(); track rel.id) {
+            <div role="button" tabindex="0" (click)="navigateToPreview(rel)" (keydown.enter)="navigateToPreview(rel)"
+              (keydown.space)="$event.preventDefault(); navigateToPreview(rel)"
+              [adminTooltip]="'Switch preview to ' + rel.name" tooltipPosition="top"
+              class="p-2.5 rounded-xl bg-slate-800/50 hover:bg-slate-800 border border-white/5 cursor-pointer transition flex items-center gap-2.5 group">
+              <div class="w-7 h-7 rounded-lg bg-slate-900 flex items-center justify-center text-indigo-400 shrink-0">
+                <admin-icon [name]="asIconName(rel.icon)" [size]="14"></admin-icon>
+              </div>
+              <span class="text-xs font-semibold text-white truncate group-hover:text-indigo-300 transition">{{ rel.name
+                }}</span>
+            </div>
+            }
+          </div>
+        </div>
+
+        <!-- Live Market Supply, Engagement & Top Cities -->
+        <div class="p-4 rounded-2xl bg-slate-800/30 border border-white/5 space-y-3">
+          <div class="flex items-center justify-between gap-2">
+            <h4 class="text-[10px] font-bold uppercase tracking-wider text-slate-400">Market Telemetry, Supply &amp; Top
+              Cities</h4>
+            @if (isDetailLoading()) {
+            <admin-skeleton width="70px" height="14px" borderRadius="6px"></admin-skeleton>
+            }
+          </div>
+
+          <div class="grid grid-cols-2 sm:grid-cols-4 gap-2.5">
+            <div class="p-2.5 rounded-xl bg-slate-900/70 border border-white/5"
+              [adminTooltip]="'Total views vs Find-Advocate CTA clicks on the client drawer'">
+              <div class="text-[9px] uppercase font-bold tracking-wider text-slate-500">Engagement</div>
+              <div class="text-xs font-bold text-white mt-0.5 flex items-center gap-1.5">
+                <span>{{ displayArea.viewCount || 0 }} views</span>
+                <span class="text-slate-600">&bull;</span>
+                <span class="text-sky-400">{{ displayArea.ctaCount || 0 }} CTA</span>
+              </div>
+              <div class="text-[10px] text-slate-400 mt-0.5 font-mono">{{ getCtrPercent(displayArea) }}% CTR</div>
+            </div>
+
+            <div class="p-2.5 rounded-xl bg-slate-900/70 border border-white/5"
+              [adminTooltip]="'Verified advocates & advocates currently online'">
+              <div class="text-[9px] uppercase font-bold tracking-wider text-slate-500">Verified / Online</div>
+              <div class="text-xs font-bold text-emerald-400 mt-0.5">
+                {{ displayArea.verifiedCount || 0 }} verified
+              </div>
+              <div class="text-[10px] text-slate-400 mt-0.5">{{ displayArea.availableCount || 0 }} online now</div>
+            </div>
+
+            <div class="p-2.5 rounded-xl bg-slate-900/70 border border-white/5"
+              [adminTooltip]="'Consultation fee spread across matched advocates'">
+              <div class="text-[9px] uppercase font-bold tracking-wider text-slate-500">Fee Spread</div>
+              @if (displayArea.feeRange && displayArea.feeRange.median > 0) {
+              <div class="text-xs font-bold text-amber-300 mt-0.5">₹{{ displayArea.feeRange.median | number }} med.
+              </div>
+              <div class="text-[10px] text-slate-400 mt-0.5 font-mono">₹{{ displayArea.feeRange.min | number }} – ₹{{
+                displayArea.feeRange.max | number }}</div>
+              } @else {
+              <div class="text-xs font-bold text-slate-500 mt-0.5">No fee data</div>
+              <div class="text-[10px] text-slate-500 mt-0.5">Pending advocates</div>
+              }
+            </div>
+
+            <div class="p-2.5 rounded-xl bg-slate-900/70 border border-white/5"
+              [adminTooltip]="'Citizens subscribed for availability notifications in this area'">
+              <div class="text-[9px] uppercase font-bold tracking-wider text-slate-500">Demand Alerts</div>
+              <div class="text-xs font-bold text-purple-300 mt-0.5 flex items-center gap-1">
+                <admin-icon name="bell" [size]="11" cssClass="text-purple-400"></admin-icon>
+                <span>{{ displayArea.alertSubscriptionsCount || 0 }} active</span>
+              </div>
+              @if (displayArea.avgRating) {
+              <div class="text-[10px] text-slate-400 mt-0.5 flex items-center gap-1">
+                <span>{{ displayArea.avgRating | number:'1.1-1' }}</span>
+                <admin-icon name="star" [size]="10" cssClass="text-amber-400"></admin-icon>
+                <span>avg rating</span>
+              </div>
+              } @else {
+              <div class="text-[10px] text-slate-400 mt-0.5">No ratings yet</div>
+              }
+            </div>
+          </div>
+
+          @if (displayArea.topCities && displayArea.topCities.length > 0) {
+          <div class="pt-2 border-t border-white/5 space-y-1.5">
+            <div class="text-[10px] font-bold uppercase tracking-wider text-slate-500 flex items-center gap-1">
+              <admin-icon name="map-pin" [size]="11" cssClass="text-cyan-400"></admin-icon>
+              <span>Top Supply Cities</span>
+            </div>
+            <div class="flex flex-wrap gap-1.5">
+              @for (c of displayArea.topCities; track c.city) {
+              <span
+                class="px-2 py-0.5 rounded-lg bg-slate-900/90 border border-white/10 text-[11px] text-slate-200 font-medium inline-flex items-center gap-1.5">
+                <span>{{ c.city }}</span>
+                <span class="text-cyan-400 font-mono text-[10px] font-bold">{{ c.count }}</span>
+              </span>
+              }
+            </div>
+          </div>
+          }
+        </div>
+
+        <!-- Governance, Provenance & Timestamps -->
+        <div
+          class="p-4 rounded-2xl bg-slate-800/20 border border-white/5 flex flex-wrap items-center justify-between gap-3 text-[11px] text-slate-400">
+          <div class="flex flex-wrap items-center gap-x-4 gap-y-1">
+            <span class="inline-flex items-center gap-1.5">
+              <admin-icon name="database" [size]="12" cssClass="text-indigo-400"></admin-icon>
+              <span>Source: <strong class="text-slate-200">{{ displayArea.provenance?.sourceAuthority || 'LegalConnect
+                  Admin' }}</strong></span>
+            </span>
+            @if (displayArea.provenance?.jurisdiction) {
+            <span>Jurisdiction: <strong class="text-slate-300">{{ displayArea.provenance?.jurisdiction
+                }}</strong></span>
+            }
+          </div>
+          <div class="flex flex-wrap items-center gap-x-4 gap-y-1 font-mono text-[10px] text-slate-400">
+            @if (displayArea.createdAt) {
+            <span>Created: <strong class="text-slate-300">{{ displayArea.createdAt | date:'mediumDate'
+                }}</strong></span>
+            }
+            @if (displayArea.updatedAt) {
+            <span>Updated: <strong class="text-slate-300">{{ displayArea.updatedAt | date:'mediumDate'
+                }}</strong></span>
+            }
+          </div>
+        </div>
+      </div>
+      }
+
+      <!-- TAB: ACTS & COURTS -->
+      @if (activeTab() === 'acts') {
+      <div class="space-y-5 animate-in">
+        <div class="space-y-2.5">
+          <h4 class="text-[10px] font-bold uppercase tracking-wider text-slate-400">Linked Bare Acts &amp; Statutory
+            Codes</h4>
+          @if (isDetailLoading() && !displayArea.resolvedActs) {
+          <div class="space-y-2" aria-busy="true">
+            @for (i of [1,2,3]; track i) {
+            <admin-skeleton width="100%" height="58px" borderRadius="12px"></admin-skeleton>
+            }
+          </div>
+          } @else {
+          <div class="space-y-2">
+            @for (act of previewResolvedActs; track $index) {
+            <div
+              class="p-3.5 rounded-xl bg-slate-800/60 border border-white/5 flex items-center justify-between hover:border-indigo-500/30 transition">
+              <div class="flex items-center gap-3">
+                <div
+                  class="w-9 h-9 rounded-xl bg-indigo-500/10 border border-indigo-500/20 flex items-center justify-center text-indigo-400 shrink-0">
+                  <admin-icon name="book-open" [size]="16"></admin-icon>
+                </div>
+                <div>
+                  <div class="text-xs font-bold text-white">{{ act.name }}</div>
+                  @if (act.shortName) {
+                  <div class="text-[10px] text-slate-400 font-mono mt-0.5">{{ act.shortName }} &bull; {{
+                    act.sectionCount || 0 }} sections indexed</div>
+                  }
+                </div>
+              </div>
+              @if (act.deepLink) {
+              <span [adminTooltip]="'Linked directly to interactive Bare Act reader'" tooltipPosition="top"
+                class="px-2.5 py-0.5 rounded-full bg-emerald-500/15 text-emerald-400 text-[10px] font-bold border border-emerald-500/20 flex items-center gap-1 cursor-default">
+                <admin-icon name="check-circle" [size]="10"></admin-icon>
+                <span>Interactive Code</span>
+              </span>
+              } @else {
+              <span [adminTooltip]="'Plain statutory reference (no Bare Act file linked yet)'" tooltipPosition="top"
+                class="px-2 py-0.5 rounded text-[10px] bg-slate-800 text-slate-400 cursor-default">Statutory
+                Reference</span>
+              }
+            </div>
+            }
+          </div>
+          }
+        </div>
+
+        <div class="space-y-2.5">
+          <h4 class="text-[10px] font-bold uppercase tracking-wider text-slate-400">Typical Judicial Forums &amp;
+            Authorities</h4>
+          <div class="space-y-2">
+            @for (forum of displayArea.typicalForums; track $index) {
+            <div class="p-3 rounded-xl bg-slate-800/60 border border-white/5 flex items-center gap-3">
+              <div
+                class="w-8 h-8 rounded-lg bg-amber-500/10 border border-amber-500/20 flex items-center justify-center text-amber-400 shrink-0">
+                <admin-icon name="building" [size]="14"></admin-icon>
+              </div>
+              <span class="text-xs font-semibold text-white">{{ forum }}</span>
+            </div>
+            }
+          </div>
+        </div>
+      </div>
+      }
+
+      <!-- TAB: FAQS -->
+      @if (activeTab() === 'faqs') {
+      <div class="space-y-4 animate-in">
+        <div class="relative">
+          <admin-icon name="search" [size]="13"
+            cssClass="absolute left-3 top-2.5 text-slate-400 pointer-events-none"></admin-icon>
+          <input type="text" [ngModel]="faqSearchQuery()" (ngModelChange)="faqSearchQuery.set($event)"
+            placeholder="Search FAQs in English or Hindi..."
+            [adminTooltip]="'Filter FAQs by keyword in English or Hindi'" tooltipPosition="top"
+            class="w-full pl-8 pr-8 py-2 bg-slate-800/80 border border-white/10 rounded-xl text-xs text-white placeholder-slate-500 outline-none focus:border-indigo-500" />
+          @if (faqSearchQuery()) {
+          <button type="button" (click)="faqSearchQuery.set('')" aria-label="Clear FAQ search"
+            [adminTooltip]="'Clear search'" tooltipPosition="top"
+            class="absolute right-2.5 top-1/2 -translate-y-1/2 text-slate-400 hover:text-white bg-transparent border-0 p-0.5 cursor-pointer flex items-center">
+            <admin-icon name="x" [size]="12"></admin-icon>
+          </button>
+          }
+        </div>
+
+        @if (filteredFaqs().length === 0) {
+        <div class="py-10 text-center text-slate-500 text-xs">No FAQs matched query.</div>
+        } @else {
+        <div class="space-y-3">
+          @for (faq of filteredFaqs(); track idx; let idx = $index) {
+          <div
+            class="p-4 rounded-xl bg-slate-800/60 border border-white/5 space-y-2 hover:border-indigo-500/30 transition">
+            <div class="text-xs font-bold text-white flex items-start gap-2.5">
+              <span class="px-1.5 py-0.5 rounded bg-indigo-500/20 text-indigo-300 font-mono text-[10px]">Q{{ idx + 1
+                }}</span>
+              <span class="leading-relaxed">{{ lang() === 'hi' && faq.q_hi ? faq.q_hi : faq.q }}</span>
+            </div>
+            <p class="text-xs text-slate-300 leading-relaxed pl-7">
+              {{ lang() === 'hi' && faq.a_hi ? faq.a_hi : faq.a }}
+            </p>
+          </div>
+          }
+        </div>
+        }
+      </div>
+      }
+
+      <!-- TAB: PROCEDURE -->
+      @if (activeTab() === 'procedure') {
+      <div class="space-y-4 animate-in">
+        @if (!displayArea.forumJourney || displayArea.forumJourney!.length === 0) {
+        <div class="p-10 text-center text-slate-500 text-xs">No procedural stages configured.</div>
+        } @else {
+        <div
+          class="relative pl-6 space-y-4 before:content-[''] before:absolute before:left-2.5 before:top-4 before:bottom-4 before:w-[2px] before:bg-gradient-to-b before:from-indigo-500 before:via-purple-500 before:to-slate-800">
+          @for (step of displayArea.forumJourney; track idx; let idx = $index) {
+          <div
+            class="relative p-4 rounded-2xl bg-slate-800/60 border border-white/5 space-y-1.5 hover:border-indigo-500/30 transition">
+            <div
+              class="absolute -left-[27px] top-4 w-4 h-4 rounded-full bg-slate-950 border-2 border-indigo-400 text-[9px] font-mono font-bold text-indigo-300 flex items-center justify-center shadow-md shadow-indigo-500/30">
+              {{ idx + 1 }}
+            </div>
+
+            <div class="flex items-center justify-between text-xs gap-2">
+              <div class="text-xs font-bold text-white">{{ step.stage }}</div>
+              <span
+                class="px-2 py-0.5 rounded-full text-[10px] font-semibold bg-indigo-500/15 text-indigo-300 border border-indigo-500/25 shrink-0">
+                {{ step.forum }}
+              </span>
+            </div>
+
+            @if (step.note) {
+            <p class="text-xs text-slate-400 leading-relaxed pt-1">{{ step.note }}</p>
+            }
+          </div>
+          }
+        </div>
+        }
+      </div>
+      }
+
+      <!-- TAB: CHECKLIST -->
+      @if (activeTab() === 'checklist') {
+      <div class="space-y-3 animate-in">
+        @if (!displayArea.documentsChecklist || displayArea.documentsChecklist!.length === 0) {
+        <div class="p-10 text-center text-slate-500 text-xs">No documents checklist configured.</div>
+        } @else {
+        <div class="space-y-2">
+          @for (doc of displayArea.documentsChecklist; track $index) {
+          <div
+            class="p-3.5 rounded-xl bg-slate-800/60 border border-white/5 flex items-center gap-3 hover:border-emerald-500/30 transition">
+            <admin-icon name="check-circle" [size]="16" cssClass="text-emerald-400 shrink-0"></admin-icon>
+            <span class="text-xs text-slate-200 font-medium">{{ doc }}</span>
+          </div>
+          }
+        </div>
+        }
+      </div>
+      }
+
+      <!-- TAB: ADVOCATES -->
+      @if (activeTab() === 'lawyers') {
+      <div class="space-y-3 animate-in">
+        @if (isDetailLoading() && !displayArea.featuredLawyers) {
+        <div class="space-y-2.5" aria-busy="true">
+          @for (i of [1,2,3]; track i) {
+          <admin-skeleton width="100%" height="64px" borderRadius="12px"></admin-skeleton>
+          }
+        </div>
+        } @else if (!displayArea.featuredLawyers || displayArea.featuredLawyers!.length === 0) {
+        <div class="p-10 text-center text-slate-500 text-xs">No advocates mapped to this practice area yet.</div>
+        } @else {
+        <div class="space-y-2.5">
+          @for (lawyer of displayArea.featuredLawyers; track lawyer._id || lawyer.name || $index) {
+          <div
+            class="p-3.5 rounded-xl bg-slate-800/60 border border-white/5 flex items-center justify-between gap-3 hover:border-white/20 transition">
+            <div class="flex items-center gap-3">
+              <div
+                class="w-10 h-10 rounded-full bg-slate-700 border border-white/10 flex items-center justify-center text-white font-bold text-xs shrink-0 shadow-sm">
+                {{ (lawyer.name || 'A').slice(0, 2) | uppercase }}
+              </div>
+              <div>
+                <div class="text-xs font-bold text-white flex items-center gap-1.5">
+                  <span>{{ lawyer.name }}</span>
+                  @if (lawyer.isVerified) {
+                  <span [adminTooltip]="'Verified advocate credentials'" tooltipPosition="top"
+                    class="inline-flex items-center">
+                    <admin-icon name="shield-check" [size]="12" cssClass="text-emerald-400"></admin-icon>
+                  </span>
+                  }
+                </div>
+                <div class="text-[10px] text-slate-400 mt-0.5 font-mono flex flex-wrap items-center gap-1">
+                  <span>{{ lawyer.city || 'India' }}</span>
+                  <span>&bull;</span>
+                  <span>{{ lawyer.experience != null ? lawyer.experience + ' yrs experience' : 'Experience listed on
+                    profile' }}</span>
+                  @if (lawyer.consultationFee != null) {
+                  <span>&bull;</span>
+                  <span>&#8377;{{ lawyer.consultationFee }} fee</span>
+                  }
+                </div>
+              </div>
+            </div>
+            <div class="flex items-center gap-1 text-amber-400 font-bold text-xs shrink-0"
+              [adminTooltip]="lawyer.rating ? 'Average verified citizen rating' : 'No ratings recorded yet'">
+              <admin-icon name="star" [size]="12"></admin-icon>
+              <span>{{ lawyer.rating != null ? (lawyer.rating | number:'1.1-1') : 'New' }}</span>
+            </div>
+          </div>
+          }
+        </div>
+        }
+      </div>
+      }
+
+      <!-- TAB: LANDMARKS -->
+      @if (activeTab() === 'landmarks') {
+      <div class="space-y-3 animate-in">
+        @if (isDetailLoading() && !displayArea.landmarkDecisions) {
+        <div class="space-y-3" aria-busy="true">
+          @for (i of [1,2]; track i) {
+          <admin-skeleton width="100%" height="110px" borderRadius="12px"></admin-skeleton>
+          }
+        </div>
+        } @else if (!displayArea.landmarkDecisions || displayArea.landmarkDecisions!.length === 0) {
+        <div class="p-10 text-center text-slate-500 text-xs">No matching landmark court decisions linked yet.</div>
+        } @else {
+        @for (decision of displayArea.landmarkDecisions; track decision.caseId || decision._id || decision.title ||
+        $index) {
+        <div
+          class="p-4 rounded-xl bg-slate-800/60 border border-white/5 space-y-2 hover:border-amber-500/30 transition">
+          <div class="flex items-start justify-between gap-3">
+            <div>
+              <div class="text-xs font-bold text-white flex items-center gap-1.5">
+                <admin-icon name="award" [size]="14" cssClass="text-amber-400 shrink-0"></admin-icon>
+                <span>{{ decision.title }}</span>
+              </div>
+              <div class="text-[10px] text-slate-400 font-mono mt-0.5">
+                {{ decision.citation }} &bull; {{ decision.court }} &bull; {{ decision.decisionDate }}
+              </div>
+            </div>
+            @if (decision.treatment) {
+            <span [adminTooltip]="'Precedent judicial treatment'" tooltipPosition="top"
+              class="px-2 py-0.5 rounded text-[9px] font-bold bg-emerald-500/15 text-emerald-400 border border-emerald-500/25 shrink-0 cursor-default">
+              {{ decision.treatment }}
+            </span>
+            }
+          </div>
+          @if (decision.holding) {
+          <p class="text-xs text-slate-300 leading-relaxed bg-slate-950/40 p-2.5 rounded-lg border border-white/5">
+            <span class="text-slate-500 font-semibold block text-[10px] uppercase">Core Holding:</span>
+            {{ decision.holding }}
+          </p>
+          }
+        </div>
+        }
+        }
+      </div>
+      }
+
+      <!-- TAB: AUDIT HISTORY -->
+      @if (activeTab() === 'history') {
+      <div class="space-y-4 animate-in">
+        <div
+          class="p-4 rounded-2xl bg-gradient-to-r from-slate-900 via-indigo-950/20 to-slate-900 border border-white/10 flex items-center justify-between">
+          <div>
+            <span class="text-[10px] font-bold uppercase tracking-wider text-indigo-400">Editorial Audit Trail</span>
+            <h4 class="text-xs font-bold text-white mt-0.5">Chronological Revision Timeline</h4>
+          </div>
+          <div class="flex items-center gap-2">
+            <span [adminTooltip]="'Current catalog schema version'" tooltipPosition="top"
+              class="px-2.5 py-1 rounded-full text-[10px] font-bold bg-indigo-500/10 text-indigo-300 border border-indigo-500/25 font-mono cursor-default">
+              v{{ displayArea.version || 1 }} {{ auditEntries().length > 0 ? 'Current' : 'Baseline' }}
+            </span>
+            @if (isHistoryLoading()) {
+            <admin-skeleton width="74px" height="22px" borderRadius="9999px"></admin-skeleton>
+            } @else {
+            <span [adminTooltip]="'Total meaningful content edits recorded'" tooltipPosition="top"
+              class="px-2.5 py-1 rounded-full text-[10px] font-bold bg-slate-800 text-slate-300 border border-white/10 font-mono cursor-default">
+              {{ auditEntries().length }} {{ auditEntries().length === 1 ? 'Change' : 'Changes' }}
+            </span>
+            }
+          </div>
+        </div>
+
+        <practice-area-audit-timeline [entries]="auditEntries()" [isLoading]="isHistoryLoading()"
+          [areaName]="displayArea.name" tone="indigo" [showEmptyActions]="true" [showOpenInDrawerAction]="false"
+          (editRequested)="requestEdit()">
+        </practice-area-audit-timeline>
+      </div>
+      }
+    </div>
+  </div>
+</div>
+}

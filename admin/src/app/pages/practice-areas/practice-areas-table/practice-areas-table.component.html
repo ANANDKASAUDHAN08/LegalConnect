@@ -1,0 +1,468 @@
+@if (isLoading) {
+<div class="glass-card rounded-2xl border border-white/10 bg-slate-900/70 backdrop-blur-xl shadow-xl overflow-hidden"
+  aria-busy="true" aria-label="Loading practice areas table">
+  <!-- Desktop Table Skeleton (mirrors visible columns) -->
+  <div class="hidden md:block overflow-x-auto">
+    <table class="practice-table w-full text-xs">
+      <thead>
+        <tr class="border-b border-white/10 bg-slate-950/40">
+          <th class="py-3 px-3 w-10"><admin-skeleton width="16px" height="16px" borderRadius="4px"></admin-skeleton>
+          </th>
+          @if (columnVisibility.order) {
+          <th class="py-3 px-4"><admin-skeleton width="46px" height="12px" borderRadius="4px"></admin-skeleton></th>
+          }
+          @if (columnVisibility.area) {
+          <th class="py-3 px-4"><admin-skeleton width="136px" height="12px" borderRadius="4px"></admin-skeleton></th>
+          }
+          @if (columnVisibility.health) {
+          <th class="py-3 px-4"><admin-skeleton width="54px" height="12px" borderRadius="4px"></admin-skeleton></th>
+          }
+          @if (columnVisibility.advocates) {
+          <th class="py-3 px-4"><admin-skeleton width="60px" height="12px" borderRadius="4px"></admin-skeleton></th>
+          }
+          @if (columnVisibility.rating) {
+          <th class="py-3 px-4"><admin-skeleton width="68px" height="12px" borderRadius="4px"></admin-skeleton></th>
+          }
+          @if (columnVisibility.fees) {
+          <th class="py-3 px-4"><admin-skeleton width="64px" height="12px" borderRadius="4px"></admin-skeleton></th>
+          }
+          @if (columnVisibility.dimensions) {
+          <th class="py-3 px-4"><admin-skeleton width="96px" height="12px" borderRadius="4px"></admin-skeleton></th>
+          }
+          @if (columnVisibility.status) {
+          <th class="py-3 px-4"><admin-skeleton width="48px" height="12px" borderRadius="4px"></admin-skeleton></th>
+          }
+          <th class="py-3 px-4 text-right"><admin-skeleton width="44px" height="12px"
+              borderRadius="4px"></admin-skeleton></th>
+        </tr>
+      </thead>
+      <tbody>
+        @for (row of [1,2,3,4,5,6]; track row) {
+        <tr class="border-b border-white/5 last:border-b-0">
+          <td class="py-3.5 px-3 text-center">
+            <admin-skeleton width="16px" height="16px" borderRadius="4px"></admin-skeleton>
+          </td>
+          @if (columnVisibility.order) {
+          <td class="py-3.5 px-4">
+            <admin-skeleton width="54px" height="22px" borderRadius="6px"></admin-skeleton>
+          </td>
+          }
+          @if (columnVisibility.area) {
+          <td class="py-3.5 px-4">
+            <div class="flex items-center gap-2.5">
+              <admin-skeleton width="32px" height="32px" borderRadius="8px"></admin-skeleton>
+              <div class="space-y-1.5">
+                <admin-skeleton width="150px" height="13px" borderRadius="4px"></admin-skeleton>
+                <admin-skeleton width="96px" height="10px" borderRadius="4px"></admin-skeleton>
+              </div>
+            </div>
+          </td>
+          }
+          @if (columnVisibility.health) {
+          <td class="py-3.5 px-4">
+            <div class="flex flex-col items-center gap-1">
+              <admin-skeleton width="44px" height="18px" borderRadius="9999px"></admin-skeleton>
+              <admin-skeleton width="40px" height="4px" borderRadius="9999px"></admin-skeleton>
+            </div>
+          </td>
+          }
+          @if (columnVisibility.advocates) {
+          <td class="py-3.5 px-4">
+            <div class="flex flex-col items-center gap-1">
+              <admin-skeleton width="28px" height="13px" borderRadius="4px"></admin-skeleton>
+              <admin-skeleton width="38px" height="9px" borderRadius="4px"></admin-skeleton>
+            </div>
+          </td>
+          }
+          @if (columnVisibility.rating) {
+          <td class="py-3.5 px-4">
+            <div class="space-y-1">
+              <admin-skeleton width="42px" height="12px" borderRadius="4px"></admin-skeleton>
+              <admin-skeleton width="54px" height="10px" borderRadius="4px"></admin-skeleton>
+            </div>
+          </td>
+          }
+          @if (columnVisibility.fees) {
+          <td class="py-3.5 px-4">
+            <div class="space-y-1">
+              <admin-skeleton width="52px" height="12px" borderRadius="4px"></admin-skeleton>
+              <admin-skeleton width="66px" height="9px" borderRadius="4px"></admin-skeleton>
+            </div>
+          </td>
+          }
+          @if (columnVisibility.dimensions) {
+          <td class="py-3.5 px-4">
+            <admin-skeleton width="136px" height="12px" borderRadius="4px"></admin-skeleton>
+          </td>
+          }
+          @if (columnVisibility.status) {
+          <td class="py-3.5 px-4">
+            <div class="flex items-center justify-center gap-1">
+              <admin-skeleton width="8px" height="8px" borderRadius="9999px"></admin-skeleton>
+              <admin-skeleton width="8px" height="8px" borderRadius="9999px"></admin-skeleton>
+              <admin-skeleton width="8px" height="8px" borderRadius="9999px"></admin-skeleton>
+            </div>
+          </td>
+          }
+          <td class="py-3.5 px-4">
+            <div class="flex items-center justify-end">
+              <admin-skeleton width="28px" height="28px" borderRadius="8px"></admin-skeleton>
+            </div>
+          </td>
+        </tr>
+        }
+      </tbody>
+    </table>
+  </div>
+
+  <!-- Mobile Compact Table Skeleton -->
+  <div class="md:hidden p-3 space-y-2.5">
+    @for (row of [1,2,3,4]; track row) {
+    <div class="p-3 rounded-xl bg-slate-950/50 border border-white/5 space-y-2.5">
+      <div class="flex items-center justify-between gap-2">
+        <div class="flex items-center gap-2.5 min-w-0">
+          <admin-skeleton width="16px" height="16px" borderRadius="4px"></admin-skeleton>
+          <admin-skeleton width="32px" height="32px" borderRadius="8px"></admin-skeleton>
+          <div class="space-y-1">
+            <admin-skeleton width="136px" height="13px" borderRadius="4px"></admin-skeleton>
+            <admin-skeleton width="84px" height="10px" borderRadius="4px"></admin-skeleton>
+          </div>
+        </div>
+        <admin-skeleton width="48px" height="20px" borderRadius="9999px"></admin-skeleton>
+      </div>
+      <div class="flex items-center justify-between gap-2 pt-1.5 border-t border-white/5">
+        <admin-skeleton width="96px" height="12px" borderRadius="4px"></admin-skeleton>
+        <div class="flex items-center gap-1.5">
+          <admin-skeleton width="52px" height="14px" borderRadius="4px"></admin-skeleton>
+          <admin-skeleton width="26px" height="26px" borderRadius="8px"></admin-skeleton>
+        </div>
+      </div>
+    </div>
+    }
+  </div>
+</div>
+} @else if (areas.length > 0) {
+<div
+  class="glass-card rounded-2xl border border-white/10 bg-slate-900/70 backdrop-blur-xl shadow-xl overflow-hidden animate-in">
+  @if (isNoColumnsVisible) {
+  <admin-empty-state title="All Table Columns Currently Hidden"
+    message="You have unchecked all columns in the Column Customizer. Restore columns to display practice areas."
+    [showAction]="true" actionLabel="Show All Columns" [hasCustomIcon]="true" (action)="columnsReset.emit()">
+    <admin-icon icon name="columns" [size]="28" [strokeWidth]="2"></admin-icon>
+  </admin-empty-state>
+  } @else {
+  <div class="overflow-x-auto min-h-[380px]">
+    <table class="practice-table w-full text-xs">
+      <thead>
+        <tr
+          class="text-slate-400 uppercase tracking-wider text-[10px] font-black select-none border-b border-white/10 bg-slate-950/40">
+          <th class="py-3 px-3 w-10 text-center">
+            <input type="checkbox" aria-label="Select all visible practice areas"
+              class="rounded border-slate-700 bg-slate-800 cursor-pointer accent-indigo-600" [checked]="isAllSelected"
+              (change)="selectAllToggled.emit()" [adminTooltip]="'Select / deselect all visible practice areas'" />
+          </th>
+
+          @if (columnVisibility.order) {
+          <th class="py-3 px-4 group transition-colors select-none text-center"
+            [attr.aria-sort]="sortBy === 'sortOrder' ? (sortDir === 'asc' ? 'ascending' : 'descending') : 'none'">
+            <div class="flex items-center justify-center gap-1.5">
+              <button type="button" (click)="sortChanged.emit('sortOrder')"
+                [adminTooltip]="'Click to sort by Priority Rank'"
+                class="inline-flex items-center gap-1.5 bg-transparent border-0 p-0 text-inherit uppercase tracking-wider font-black cursor-pointer hover:text-sky-300 transition-colors">
+                <span [class.text-sky-400]="sortBy === 'sortOrder'">Order</span>
+                <admin-icon [name]="sortIcon('sortOrder')" [size]="13" [strokeWidth]="sortBy === 'sortOrder' ? 2.5 : 2"
+                  [cssClass]="sortIconClass('sortOrder')"></admin-icon>
+              </button>
+              <button type="button" (click)="autoSequenceRequested.emit(); $event.stopPropagation()"
+                aria-label="Auto-number priority order"
+                [adminTooltip]="canReorder ? 'Auto-number all visible practice areas sequentially (#1, #2, #3...)' : 'Clear filters and sort by Priority (Asc) to auto-sequence'"
+                class="p-0.5 rounded text-slate-500 hover:text-sky-300 hover:bg-slate-800 transition border-0 bg-transparent cursor-pointer flex items-center ml-0.5">
+                <admin-icon name="hash" [size]="11"></admin-icon>
+              </button>
+            </div>
+          </th>
+          }
+
+          @if (columnVisibility.area) {
+          <th class="py-3 px-4 group transition-colors select-none"
+            [attr.aria-sort]="sortBy === 'name' ? (sortDir === 'asc' ? 'ascending' : 'descending') : 'none'">
+            <button type="button" (click)="sortChanged.emit('name')"
+              [adminTooltip]="'Click to sort by Practice Area name'"
+              class="flex items-center gap-1.5 bg-transparent border-0 p-0 text-inherit uppercase tracking-wider font-black cursor-pointer hover:text-sky-300 transition-colors">
+              <span [class.text-sky-400]="sortBy === 'name'">Practice Area &amp; Category</span>
+              <admin-icon [name]="sortIcon('name')" [size]="13" [strokeWidth]="sortBy === 'name' ? 2.5 : 2"
+                [cssClass]="sortIconClass('name')"></admin-icon>
+            </button>
+          </th>
+          }
+
+          @if (columnVisibility.health) {
+          <th class="py-3 px-4 group transition-colors select-none text-center"
+            [attr.aria-sort]="sortBy === 'health' ? (sortDir === 'asc' ? 'ascending' : 'descending') : 'none'">
+            <button type="button" (click)="sortChanged.emit('health')" [adminTooltip]="'Click to sort by Health Score'"
+              class="inline-flex items-center justify-center gap-1.5 bg-transparent border-0 p-0 text-inherit uppercase tracking-wider font-black cursor-pointer hover:text-sky-300 transition-colors">
+              <span [class.text-sky-400]="sortBy === 'health'">Health</span>
+              <admin-icon [name]="sortIcon('health')" [size]="13" [strokeWidth]="sortBy === 'health' ? 2.5 : 2"
+                [cssClass]="sortIconClass('health')"></admin-icon>
+            </button>
+          </th>
+          }
+
+          @if (columnVisibility.advocates) {
+          <th class="py-3 px-4 group transition-colors select-none text-center"
+            [attr.aria-sort]="sortBy === 'advocates' ? (sortDir === 'asc' ? 'ascending' : 'descending') : 'none'">
+            <button type="button" (click)="sortChanged.emit('advocates')"
+              [adminTooltip]="'Click to sort by Advocate Supply'"
+              class="inline-flex items-center justify-center gap-1.5 bg-transparent border-0 p-0 text-inherit uppercase tracking-wider font-black cursor-pointer hover:text-sky-300 transition-colors">
+              <span [class.text-sky-400]="sortBy === 'advocates'">Advocates</span>
+              <admin-icon [name]="sortIcon('advocates')" [size]="13" [strokeWidth]="sortBy === 'advocates' ? 2.5 : 2"
+                [cssClass]="sortIconClass('advocates')"></admin-icon>
+            </button>
+          </th>
+          }
+
+          @if (columnVisibility.rating) {
+          <th class="py-3 px-4 group transition-colors select-none"
+            [attr.aria-sort]="sortBy === 'rating' ? (sortDir === 'asc' ? 'ascending' : 'descending') : 'none'">
+            <button type="button" (click)="sortChanged.emit('rating')"
+              [adminTooltip]="'Click to sort by Average Rating'"
+              class="flex items-center gap-1.5 bg-transparent border-0 p-0 text-inherit uppercase tracking-wider font-black cursor-pointer hover:text-sky-300 transition-colors">
+              <span [class.text-sky-400]="sortBy === 'rating'">Rating / Exp</span>
+              <admin-icon [name]="sortIcon('rating')" [size]="13" [strokeWidth]="sortBy === 'rating' ? 2.5 : 2"
+                [cssClass]="sortIconClass('rating')"></admin-icon>
+            </button>
+          </th>
+          }
+
+          @if (columnVisibility.fees) {
+          <th class="py-3 px-4 cursor-default" [adminTooltip]="'Consultation fees & median session pricing'">Fee
+            Range</th>
+          }
+
+          @if (columnVisibility.dimensions) {
+          <th class="py-3 px-4 text-center cursor-default"
+            [adminTooltip]="'Taxonomy depth: Acts, Landmark Cases, FAQs, and Procedural Steps'">Dimensions
+          </th>
+          }
+
+          @if (columnVisibility.status) {
+          <th class="py-3 px-4 text-center cursor-default"
+            [adminTooltip]="'Publication and display status (Active, Featured, Popular)'">Status</th>
+          }
+
+          <th class="py-3 px-4 text-right cursor-default" [adminTooltip]="'Row operations and management'">
+            Actions
+          </th>
+        </tr>
+      </thead>
+      <tbody>
+        @for (area of areas; track area.id; let i = $index) {
+        <tr class="hover:bg-slate-800/40 transition group cursor-pointer select-none"
+          [ngClass]="{ 'bg-indigo-950/30': isRowSelected(area.id) }" (click)="rowClicked.emit(area.id)"
+          (dblclick)="rowDoubleClicked.emit(area)" [attr.draggable]="canReorder"
+          (dragstart)="dragStartRow.emit({ event: $event, index: i })" (dragover)="dragOverRow.emit($event)"
+          (drop)="dropRow.emit({ event: $event, index: i })">
+
+          <td class="py-3 px-3 text-center" (click)="$event.stopPropagation()">
+            <input type="checkbox" [attr.aria-label]="'Select ' + area.name"
+              class="rounded border-slate-700 bg-slate-800 cursor-pointer accent-indigo-600"
+              [checked]="isRowSelected(area.id)" (change)="rowSelectionToggled.emit(area.id)"
+              [adminTooltip]="'Select ' + area.name" />
+          </td>
+
+          @if (columnVisibility.order) {
+          <td class="py-3 px-4 text-center font-mono font-bold text-slate-400" (click)="$event.stopPropagation()">
+            <div class="flex items-center justify-center gap-1.5">
+              <span class="p-1 text-slate-500 hover:text-sky-300 transition-colors shrink-0"
+                [ngClass]="canReorder ? 'cursor-grab active:cursor-grabbing' : 'opacity-30 cursor-not-allowed'"
+                [adminTooltip]="canReorder ? 'Drag row to reorder priority rank' : 'Clear filters and sort by Priority (Asc) to reorder'">
+                <admin-icon name="grip-vertical" [size]="14"></admin-icon>
+              </span>
+
+              @if ((area.sortOrder || 0) > 0) {
+              <span [adminTooltip]="orderTooltip(area)"
+                class="inline-flex items-center justify-center min-w-[32px] h-5 px-1.5 rounded-md bg-sky-500/15 border border-sky-500/30 text-sky-300 font-mono text-[11px] font-bold shadow-sm">
+                #{{ area.sortOrder }}
+              </span>
+              } @else {
+              <span
+                class="inline-flex items-center justify-center min-w-[32px] h-5 px-1.5 rounded-md bg-slate-800/80 border border-slate-700/60 text-slate-500 font-mono text-[11px] font-medium"
+                [adminTooltip]="orderTooltip(area)">
+                —
+              </span>
+              }
+
+              <div class="flex flex-col -space-y-0.5 ml-0.5">
+                <button type="button" (click)="priorityMoved.emit({ area, direction: 'up' }); $event.stopPropagation()"
+                  [disabled]="!canReorder" aria-label="Move priority up"
+                  [adminTooltip]="canReorder ? 'Move up in priority' : 'Clear filters and sort by Priority (Asc) to reorder'"
+                  class="text-slate-500 hover:text-sky-300 disabled:opacity-30 disabled:cursor-not-allowed p-0.5 bg-transparent border-0 cursor-pointer flex items-center justify-center transition-colors">
+                  <admin-icon name="chevron-up" [size]="9" [strokeWidth]="3"></admin-icon>
+                </button>
+                <button type="button"
+                  (click)="priorityMoved.emit({ area, direction: 'down' }); $event.stopPropagation()"
+                  [disabled]="!canReorder" aria-label="Move priority down"
+                  [adminTooltip]="canReorder ? 'Move down in priority' : 'Clear filters and sort by Priority (Asc) to reorder'"
+                  class="text-slate-500 hover:text-sky-300 disabled:opacity-30 disabled:cursor-not-allowed p-0.5 bg-transparent border-0 cursor-pointer flex items-center justify-center transition-colors">
+                  <admin-icon name="chevron-down" [size]="9" [strokeWidth]="3"></admin-icon>
+                </button>
+              </div>
+            </div>
+          </td>
+          }
+
+          @if (columnVisibility.area) {
+          <td class="py-3 px-4">
+            <div class="flex items-center gap-2.5">
+              <div role="button" tabindex="0"
+                class="w-8 h-8 rounded-lg flex items-center justify-center shrink-0 cursor-pointer shadow-sm"
+                (click)="previewRequested.emit(area); $event.stopPropagation()"
+                (keydown.enter)="previewRequested.emit(area); $event.stopPropagation()"
+                (keydown.space)="$event.preventDefault(); previewRequested.emit(area); $event.stopPropagation()"
+                [adminTooltip]="'View live preview for ' + area.name"
+                [ngClass]="getAccentClasses(area.accent).bg + ' ' + getAccentClasses(area.accent).text">
+                <admin-icon [name]="asIconName(area.icon)" [size]="15"></admin-icon>
+              </div>
+              <div>
+                <div role="button" tabindex="0"
+                  class="font-bold text-white flex items-center gap-1.5 cursor-pointer hover:text-indigo-400 transition"
+                  (click)="previewRequested.emit(area); $event.stopPropagation()"
+                  (keydown.enter)="previewRequested.emit(area); $event.stopPropagation()"
+                  (keydown.space)="$event.preventDefault(); previewRequested.emit(area); $event.stopPropagation()"
+                  [adminTooltip]="'Click to preview • Double-click row for quick inspect'">
+                  <span [innerHTML]="area.name | highlight:search"></span>
+                  @if (area.name_hi) {
+                  <span class="text-[10px] text-slate-400 font-normal font-sans">({{ area.name_hi }})</span>
+                  }
+                </div>
+                <div class="text-[10px] text-slate-500 font-semibold mt-0.5">
+                  <span [innerHTML]="area.category | highlight:search"
+                    [adminTooltip]="'Discipline: ' + area.category"></span> &bull; <span class="font-mono"
+                    [adminTooltip]="'Practice Area ID: ' + area.id">#{{ area.id }}</span>
+                  @if (area.updatedAt) {
+                  &bull; <span [adminTooltip]="area.updatedAt | date:'medium'">{{ area.updatedAt | relativeTime
+                    }}</span>
+                  }
+                </div>
+              </div>
+            </div>
+          </td>
+          }
+
+          @if (columnVisibility.health) {
+          <td class="py-3 px-4 text-center">
+            <div class="flex flex-col items-center gap-1 cursor-help" [adminTooltip]="getHealthTooltip(area)">
+              <span class="px-2 py-0.5 rounded-full text-[10px] font-bold"
+                [ngClass]="getHealthClasses(area.health?.color || 'rose')">
+                {{ area.health?.score ?? 0 }}%
+              </span>
+              <div class="health-bar-track w-10">
+                <div class="health-bar-fill" [style.width.%]="area.health?.score ?? 0"
+                  [style.background]="area.health?.color === 'emerald' ? '#10b981' : (area.health?.color === 'amber' ? '#f59e0b' : '#f43f5e')">
+                </div>
+              </div>
+            </div>
+          </td>
+          }
+
+          @if (columnVisibility.advocates) {
+          <td class="py-3 px-4 text-center"
+            [adminTooltip]="(area.advocateCount || 0) + ' active advocates (' + (area.verifiedCount || 0) + ' verified)'">
+            <div class="font-bold text-white">{{ area.advocateCount || 0 }}</div>
+            <div class="text-[9px] text-emerald-400">{{ area.verifiedCount || 0 }} ver.</div>
+          </td>
+          }
+
+          @if (columnVisibility.rating) {
+          <td class="py-3 px-4">
+            <div class="flex items-center gap-1 text-amber-400 font-bold"
+              [adminTooltip]="area.avgRating ? (area.avgRating | number:'1.1-1') + ' / 5.0 avg client rating' : 'No ratings recorded yet'">
+              <admin-icon name="star" [size]="11"></admin-icon>
+              <span>{{ area.avgRating ? (area.avgRating | number:'1.1-1') : '—' }}</span>
+            </div>
+            <div class="text-[10px] text-slate-400 mt-0.5"
+              [adminTooltip]="area.avgExperience ? area.avgExperience + ' years avg practice experience' : 'Experience data pending'">
+              {{ area.avgExperience ? area.avgExperience + ' yrs exp.' : '—' }}
+            </div>
+          </td>
+          }
+
+          @if (columnVisibility.fees) {
+          <td class="py-3 px-4"
+            [adminTooltip]="(area.feeRange && area.feeRange.median > 0) ? 'Median consultation fee: ₹' + (area.feeRange.median | number) : 'No advocate fee data recorded yet'">
+            <div class="font-bold"
+              [ngClass]="(area.feeRange && area.feeRange.median > 0) ? 'text-emerald-400' : 'text-slate-500'">
+              @if (area.feeRange && area.feeRange.median > 0) {
+              ₹{{ area.feeRange.median | number }}
+              } @else {
+              —
+              }
+            </div>
+            <div class="text-[9px] text-slate-500 font-medium">
+              {{ (area.feeRange && area.feeRange.median > 0) ? 'median / session' : 'no fee data' }}
+            </div>
+          </td>
+          }
+
+          @if (columnVisibility.dimensions) {
+          <td class="py-3 px-4 text-center">
+            <div class="text-[10px] text-slate-300 font-semibold space-x-1 cursor-default">
+              <span [adminTooltip]="(area.relevantActs || []).length + ' linked Bare Acts & statutes'">{{
+                (area.relevantActs || []).length }} Acts</span>
+              <span>&bull;</span>
+              <span class="text-purple-300"
+                [adminTooltip]="(area.landmarkCount || 0) + ' landmark judgments & citations'">{{
+                area.landmarkCount || 0 }} Cases</span>
+              <span>&bull;</span>
+              <span [adminTooltip]="(area.faqs || []).length + ' consumer Q&As'">{{ (area.faqs || []).length }}
+                FAQs</span>
+              <span>&bull;</span>
+              <span [adminTooltip]="(area.forumJourney || []).length + ' procedural forum journey stages'">{{
+                (area.forumJourney || []).length }} Steps</span>
+            </div>
+          </td>
+          }
+
+          @if (columnVisibility.status) {
+          <td class="py-3 px-4 text-center">
+            <div class="flex items-center justify-center gap-1">
+              @if (area.isFeatured) {
+              <span class="w-2 h-2 rounded-full bg-purple-400"
+                [adminTooltip]="'Curated featured specialization'"></span>
+              }
+              @if (area.popular) {
+              <span class="w-2 h-2 rounded-full bg-amber-400"
+                [adminTooltip]="'Popular high-demand specialization'"></span>
+              }
+              <span class="w-2 h-2 rounded-full" [class.bg-emerald-400]="area.isPublished"
+                [class.bg-slate-600]="!area.isPublished"
+                [adminTooltip]="area.isPublished ? 'Published & active' : 'Draft (hidden from public)'"></span>
+            </div>
+          </td>
+          }
+
+          <td class="py-2.5 px-4 text-right" (click)="$event.stopPropagation()">
+            <div class="flex items-center justify-end">
+              <button type="button"
+                (click)="actionMenuToggled.emit({ area, target: $event.currentTarget, event: $event })"
+                [attr.aria-label]="'Actions for ' + area.name"
+                class="action-menu-btn p-1.5 rounded-lg text-slate-400 hover:text-white hover:bg-slate-800 transition-colors border-0 bg-transparent cursor-pointer flex items-center justify-center"
+                [adminTooltip]="'Actions for ' + area.name">
+                <admin-icon name="more-vertical" [size]="16"></admin-icon>
+              </button>
+            </div>
+          </td>
+        </tr>
+        }
+      </tbody>
+    </table>
+  </div>
+
+  @if (total > 0) {
+  <admin-pagination [page]="page" [limit]="limit" [defaultLimit]="50" [total]="total" [pages]="totalPages"
+    [standalone]="false" (pageChange)="pageChange.emit($event)" (limitChange)="limitChange.emit($event)">
+  </admin-pagination>
+  }
+  }
+</div>
+}

@@ -1,0 +1,310 @@
+@if (isOpen) {
+<div role="dialog" aria-modal="true" aria-labelledby="import-modal-title"
+  class="fixed inset-0 z-[1050] flex items-center justify-center bg-slate-950/80 backdrop-blur-md p-4 sm:p-6"
+  (click)="close()">
+  <div
+    class="w-full max-w-2xl bg-slate-900 border border-slate-700/80 rounded-3xl shadow-2xl shadow-indigo-950/50 flex flex-col overflow-hidden animate-in transition-all"
+    (click)="$event.stopPropagation()">
+
+    <!-- Header Section -->
+    <div class="p-5 sm:p-6 border-b border-slate-800 bg-slate-950/70 flex items-center justify-between gap-4">
+      <div class="flex items-center gap-3.5">
+        <div
+          class="w-11 h-11 rounded-2xl bg-gradient-to-tr from-indigo-600 via-indigo-500 to-purple-600 text-white flex items-center justify-center shadow-lg shadow-indigo-500/25 shrink-0">
+          <admin-icon name="upload" [size]="20" [strokeWidth]="2.4"></admin-icon>
+        </div>
+        <div>
+          <div class="flex items-center gap-2">
+            <h3 id="import-modal-title" class="text-base font-extrabold text-white tracking-tight">Import Practice Areas
+            </h3>
+            <span
+              class="px-2 py-0.5 rounded-md bg-indigo-500/15 border border-indigo-500/30 text-indigo-300 text-[10px] font-mono font-bold">
+              JSON BATCH
+            </span>
+          </div>
+          <p class="text-xs text-slate-400 mt-0.5">Ingest or sync practice area taxonomy, statutory acts, and procedural
+            stages.</p>
+        </div>
+      </div>
+      <div class="flex items-center gap-2 shrink-0">
+        <button type="button" (click)="downloadSampleTemplate()"
+          class="hidden sm:flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-slate-800/80 hover:bg-slate-700/80 text-slate-300 hover:text-white border border-slate-700/70 text-xs font-semibold transition cursor-pointer"
+          [adminTooltip]="'Download JSON schema template file'" tooltipPosition="bottom">
+          <admin-icon name="download" [size]="13"></admin-icon>
+          <span>Schema Template</span>
+        </button>
+        <button type="button" (click)="close()" aria-label="Close import modal"
+          class="w-8 h-8 rounded-xl flex items-center justify-center text-slate-400 hover:text-white hover:bg-slate-800 transition-all cursor-pointer border-0 bg-transparent"
+          [adminTooltip]="'Close modal (Esc)'" tooltipPosition="bottom">
+          <admin-icon name="x" [size]="16" [strokeWidth]="2.2"></admin-icon>
+        </button>
+      </div>
+    </div>
+
+    <!-- Modal Body -->
+    <div class="p-5 sm:p-6 space-y-5 overflow-y-auto max-h-[calc(85vh-160px)]">
+
+      <!-- Navigation Tabs & Utilities -->
+      <div class="flex items-center justify-between gap-3 flex-wrap">
+        <div class="flex items-center bg-slate-950/80 p-1 rounded-xl border border-slate-800 shadow-inner">
+          <button type="button" (click)="importTab.set('file')" [adminTooltip]="'Upload a .json file from disk'"
+            tooltipPosition="top"
+            [ngClass]="importTab() === 'file' ? 'bg-indigo-600 text-white shadow-md' : 'text-slate-400 hover:text-slate-200'"
+            class="px-3.5 py-1.5 rounded-lg text-xs font-bold transition-all cursor-pointer flex items-center gap-1.5">
+            <admin-icon name="upload" [size]="13"></admin-icon>
+            <span>File Upload</span>
+          </button>
+          <button type="button" (click)="importTab.set('paste')"
+            [adminTooltip]="'Paste or edit raw JSON payload directly'" tooltipPosition="top"
+            [ngClass]="importTab() === 'paste' ? 'bg-indigo-600 text-white shadow-md' : 'text-slate-400 hover:text-slate-200'"
+            class="px-3.5 py-1.5 rounded-lg text-xs font-bold transition-all cursor-pointer flex items-center gap-1.5">
+            <admin-icon name="file-text" [size]="13"></admin-icon>
+            <span>Raw JSON Editor</span>
+          </button>
+        </div>
+
+        <div class="flex items-center gap-2">
+          <button type="button" (click)="loadSampleJson()"
+            class="px-2.5 py-1.5 rounded-lg bg-indigo-500/10 hover:bg-indigo-500/20 text-indigo-300 border border-indigo-500/30 text-xs font-semibold transition cursor-pointer flex items-center gap-1"
+            [adminTooltip]="'Load sample practice areas to inspect format'" tooltipPosition="top">
+            <admin-icon name="zap" [size]="12"></admin-icon>
+            <span>Load Demo Data</span>
+          </button>
+          @if (importJsonText()) {
+          <button type="button" (click)="clearImportData()"
+            [adminTooltip]="'Clear current JSON payload and loaded file'" tooltipPosition="top"
+            class="px-2.5 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-400 hover:text-slate-200 text-xs font-semibold transition cursor-pointer border border-slate-700">
+            Clear
+          </button>
+          }
+        </div>
+      </div>
+
+      <!-- TAB 1: FILE DRAG & DROP -->
+      @if (importTab() === 'file') {
+      <div (drop)="onFileDrop($event)" (dragover)="onFileDragOver($event)" (dragleave)="onFileDragLeave($event)"
+        class="relative p-6 sm:p-8 rounded-2xl border-2 border-dashed transition-all duration-300 text-center flex flex-col items-center justify-center min-h-[180px]"
+        [ngClass]="isDraggingFile() ? 'border-indigo-500 bg-indigo-500/10 ring-4 ring-indigo-500/20' : (importFileName() ? 'border-emerald-500/50 bg-emerald-950/20' : 'border-slate-800 hover:border-slate-700 bg-slate-950/40')">
+
+        <input type="file" (change)="handleFileUpload($event)" accept=".json" class="hidden" #fileInputRef />
+
+        @if (!importFileName()) {
+        <div
+          class="w-14 h-14 rounded-2xl bg-indigo-600/15 border border-indigo-500/25 flex items-center justify-center text-indigo-400 mb-3 transition-transform">
+          <admin-icon name="upload" [size]="28" [strokeWidth]="2"></admin-icon>
+        </div>
+        <h4 class="text-sm font-bold text-slate-100">Drag &amp; drop your JSON file here</h4>
+        <p class="text-xs text-slate-400 mt-1 max-w-sm">
+          Supports valid UTF-8 <code class="text-indigo-300 font-mono text-[11px]">.json</code> arrays exported from
+          catalog or database dumps.
+        </p>
+        <button type="button" (click)="fileInputRef.click()" [adminTooltip]="'Choose a .json file from your computer'"
+          tooltipPosition="top"
+          class="mt-4 px-4 py-2 bg-gradient-to-r from-indigo-500 to-indigo-600 hover:from-indigo-400 hover:to-indigo-500 text-white rounded-xl text-xs font-bold shadow-md shadow-indigo-500/20 transition cursor-pointer border-0 flex items-center gap-1.5">
+          <admin-icon name="search" [size]="13"></admin-icon>
+          <span>Browse File</span>
+        </button>
+        } @else {
+        <div
+          class="w-full flex items-center justify-between p-4 rounded-xl bg-slate-900 border border-slate-700/80 shadow-md">
+          <div class="flex items-center gap-3 text-left">
+            <div
+              class="w-10 h-10 rounded-xl bg-emerald-500/20 border border-emerald-500/30 text-emerald-400 flex items-center justify-center shrink-0">
+              <admin-icon name="file-text" [size]="20"></admin-icon>
+            </div>
+            <div>
+              <p class="text-xs font-bold text-slate-100 font-mono truncate max-w-xs">{{ importFileName() }}</p>
+              <div class="flex items-center gap-2 mt-0.5 text-[11px] text-slate-400">
+                <span>{{ importFileSize() }}</span>
+                <span>&bull;</span>
+                <span class="text-emerald-400 font-semibold">{{ importParsedStats().totalCount }} record(s)</span>
+              </div>
+            </div>
+          </div>
+          <div class="flex items-center gap-2">
+            <button type="button" (click)="fileInputRef.click()" [adminTooltip]="'Select a different .json file'"
+              tooltipPosition="top"
+              class="px-2.5 py-1.5 text-xs font-semibold text-slate-300 hover:text-white bg-slate-800 hover:bg-slate-700 rounded-lg border border-slate-700 transition cursor-pointer">
+              Replace
+            </button>
+            <button type="button" (click)="clearImportData()" aria-label="Remove loaded file"
+              class="p-1.5 text-rose-400 hover:text-rose-300 hover:bg-rose-500/10 rounded-lg transition cursor-pointer"
+              [adminTooltip]="'Remove file'">
+              <admin-icon name="trash" [size]="14"></admin-icon>
+            </button>
+          </div>
+        </div>
+        }
+      </div>
+      }
+
+      <!-- TAB 2: RAW JSON EDITOR -->
+      @if (importTab() === 'paste') {
+      <div class="space-y-2">
+        <div class="flex items-center justify-between">
+          <label class="text-[11px] font-extrabold text-slate-300 uppercase tracking-wider">JSON Data Content</label>
+          <div class="flex items-center gap-2">
+            <button type="button" (click)="formatImportJson()" [adminTooltip]="'Auto-indent and validate JSON syntax'"
+              tooltipPosition="top"
+              class="text-[11px] font-bold text-indigo-400 hover:text-indigo-300 transition-colors flex items-center gap-1 cursor-pointer bg-transparent border-0">
+              <admin-icon name="activity" [size]="12"></admin-icon>
+              <span>Format &amp; Prettify</span>
+            </button>
+          </div>
+        </div>
+        <textarea [ngModel]="importJsonText()" (ngModelChange)="onJsonTextChange($event)" rows="8"
+          placeholder='[&#10;  {&#10;    "id": "tax-corporate-law",&#10;    "name": "Corporate Taxation Law",&#10;    "category": "Corporate & Commercial",&#10;    "description": "Statutory direct tax and GST compliance litigation..."&#10;  }&#10;]'
+          class="w-full px-3.5 py-3 bg-slate-950 border border-slate-800 rounded-2xl text-xs text-indigo-100 font-mono outline-none focus:border-indigo-500/80 focus:ring-1 focus:ring-indigo-500/40 resize-y shadow-inner transition"></textarea>
+        @if (isDemoPayload()) {
+        <div
+          class="p-2.5 rounded-xl bg-amber-500/10 border border-amber-500/30 text-[11px] text-amber-200 flex items-center gap-2">
+          <admin-icon name="alert-triangle" [size]="14" cssClass="text-amber-400 shrink-0"></admin-icon>
+          <span>Demo JSON template loaded for inspection. Replace or clear before importing into production.</span>
+        </div>
+        }
+      </div>
+      }
+
+      <!-- LIVE PARSED STATS -->
+      @if (importParsedStats().hasData) {
+      <div class="p-4 rounded-2xl border transition-all"
+        [ngClass]="importParsedStats().valid ? 'bg-slate-950/60 border-slate-800' : 'bg-rose-950/20 border-rose-500/40'">
+
+        @if (!importParsedStats().valid) {
+        <div class="flex items-start gap-2.5 text-xs text-rose-300">
+          <admin-icon name="alert-triangle" [size]="16" cssClass="text-rose-400 shrink-0 mt-0.5"></admin-icon>
+          <div>
+            <span class="font-bold">Validation Issue:</span>
+            <p class="mt-0.5 text-rose-300/90 font-mono text-[11px]">{{ importParsedStats().error }}</p>
+          </div>
+        </div>
+        } @else {
+        <div class="space-y-3">
+          <div class="flex items-center justify-between flex-wrap gap-2">
+            <div class="flex items-center gap-2">
+              <span class="w-2 h-2 rounded-full bg-emerald-400 animate-pulse"></span>
+              <span class="text-xs font-bold text-emerald-400">Valid Payload Detected</span>
+            </div>
+            <div class="flex items-center gap-2">
+              <span
+                class="px-2 py-0.5 rounded-full bg-emerald-500/15 border border-emerald-500/30 text-emerald-300 text-[10.5px] font-mono font-bold">
+                {{ importParsedStats().validCount }} / {{ importParsedStats().totalCount }} Ready
+              </span>
+              @if (importParsedStats().invalidCount > 0) {
+              <span
+                class="px-2 py-0.5 rounded-full bg-amber-500/15 border border-amber-500/30 text-amber-300 text-[10.5px] font-mono font-bold">
+                {{ importParsedStats().invalidCount }} Incomplete
+              </span>
+              }
+            </div>
+          </div>
+
+          <div class="flex items-center gap-1.5 flex-wrap">
+            <span class="text-[10.5px] text-slate-400">Preview:</span>
+            @for (name of importParsedStats().previewNames; track $index) {
+            <span
+              class="px-2 py-0.5 rounded-md bg-slate-900 border border-slate-700 text-slate-200 text-[11px] font-medium truncate max-w-[180px]">
+              {{ name }}
+            </span>
+            }
+            @if (importParsedStats().totalCount > importParsedStats().previewNames.length) {
+            <span class="text-[10px] text-slate-400 font-mono">
+              +{{ importParsedStats().totalCount - importParsedStats().previewNames.length }} more
+            </span>
+            }
+          </div>
+
+          @if (importParsedStats().invalidCount > 0 && importParsedStats().invalidDetails.length > 0) {
+          <div
+            class="p-2.5 rounded-xl bg-amber-500/10 border border-amber-500/20 text-[10.5px] text-amber-200 space-y-1">
+            <div class="font-bold text-amber-300 flex items-center gap-1.5">
+              <admin-icon name="alert-circle" [size]="12"></admin-icon>
+              <span>Incomplete records will be skipped unless corrected:</span>
+            </div>
+            @for (detail of importParsedStats().invalidDetails; track $index) {
+            <div class="font-mono text-amber-200/80 pl-4">&bull; {{ detail }}</div>
+            }
+          </div>
+          }
+        </div>
+        }
+      </div>
+      }
+
+      <!-- INGESTION STRATEGY OPTIONS -->
+      <div class="space-y-2">
+        <label class="text-[11px] font-extrabold text-slate-300 uppercase tracking-wider">Ingestion Strategy</label>
+        <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+          <label (click)="importStrategy.set('upsert')"
+            [adminTooltip]="'Updates matching IDs/names and creates any new records'"
+            class="flex items-start gap-3 p-3.5 rounded-xl border cursor-pointer transition-all"
+            [ngClass]="importStrategy() === 'upsert' ? 'bg-indigo-950/40 border-indigo-500/70 ring-1 ring-indigo-500/40' : 'bg-slate-950/40 border-slate-800 hover:bg-slate-800/40'">
+            <input type="radio" name="strategy" value="upsert" [checked]="importStrategy() === 'upsert'"
+              (change)="importStrategy.set('upsert')" class="mt-1 text-indigo-500 accent-indigo-500" />
+            <div class="flex flex-col">
+              <span class="text-xs font-bold text-slate-200">Merge &amp; Upsert</span>
+              <span class="text-[10.5px] text-slate-400 mt-0.5">Updates existing matching IDs and inserts new
+                records.</span>
+            </div>
+          </label>
+
+          <label (click)="importStrategy.set('skip_existing')"
+            [adminTooltip]="'Preserves all existing records untouched and inserts only new ones'"
+            class="flex items-start gap-3 p-3.5 rounded-xl border cursor-pointer transition-all"
+            [ngClass]="importStrategy() === 'skip_existing' ? 'bg-indigo-950/40 border-indigo-500/70 ring-1 ring-indigo-500/40' : 'bg-slate-950/40 border-slate-800 hover:bg-slate-800/40'">
+            <input type="radio" name="strategy" value="skip_existing" [checked]="importStrategy() === 'skip_existing'"
+              (change)="importStrategy.set('skip_existing')" class="mt-1 text-indigo-500 accent-indigo-500" />
+            <div class="flex flex-col">
+              <span class="text-xs font-bold text-slate-200">Safe Create Only</span>
+              <span class="text-[10.5px] text-slate-400 mt-0.5">Only inserts new practice areas; skips already existing
+                ones in DB.</span>
+            </div>
+          </label>
+        </div>
+      </div>
+
+      @if (importError()) {
+      <div
+        class="p-3.5 rounded-xl bg-rose-500/15 border border-rose-500/30 flex items-center gap-2.5 text-xs text-rose-300">
+        <admin-icon name="alert-triangle" [size]="15" cssClass="text-rose-400 shrink-0"></admin-icon>
+        <span class="font-medium">{{ importError() }}</span>
+      </div>
+      }
+    </div>
+
+    <!-- Modal Footer -->
+    <div class="p-5 sm:p-6 border-t border-slate-800 bg-slate-950/70 flex items-center justify-between gap-3 flex-wrap">
+      <div class="flex items-center gap-2 text-xs text-slate-400">
+        @if (importParsedStats().valid) {
+        <span class="text-emerald-400 font-semibold flex items-center gap-1.5">
+          <admin-icon name="check" [size]="14"></admin-icon>
+          <span>Ready to ingest {{ importParsedStats().validCount }} practice areas</span>
+        </span>
+        } @else {
+        <span>Select or paste JSON array to begin</span>
+        }
+      </div>
+
+      <div class="flex items-center gap-3">
+        <button type="button" (click)="close()" [adminTooltip]="'Discard payload and close modal (Esc)'"
+          tooltipPosition="top"
+          class="px-4 py-2.5 rounded-xl text-xs font-bold text-slate-400 hover:text-white bg-slate-800 hover:bg-slate-700 transition cursor-pointer border border-slate-700/80">
+          Cancel
+        </button>
+        <button type="button" (click)="executeImport()" [disabled]="isImporting() || !importParsedStats().valid"
+          [adminTooltip]="'Submit valid practice areas using selected strategy'" tooltipPosition="top"
+          class="flex items-center gap-2 px-5 py-2.5 rounded-xl text-xs font-bold text-white bg-gradient-to-r from-indigo-500 via-indigo-600 to-purple-600 hover:from-indigo-400 hover:to-purple-500 shadow-xl shadow-indigo-500/25 transition-all duration-300 hover:shadow-indigo-500/40 hover:-translate-y-0.5 active:translate-y-0 disabled:opacity-50 disabled:cursor-not-allowed disabled:transform-none cursor-pointer border-0">
+          @if (isImporting()) {
+          <admin-icon name="refresh" [size]="14" [cssClass]="'animate-spin'"></admin-icon>
+          <span>Importing...</span>
+          } @else {
+          <admin-icon name="upload" [size]="14" [strokeWidth]="2.5"></admin-icon>
+          <span>Import {{ importParsedStats().validCount > 0 ? (importParsedStats().validCount + ' Areas') : 'Catalog'
+            }}</span>
+          }
+        </button>
+      </div>
+    </div>
+  </div>
+</div>
+}

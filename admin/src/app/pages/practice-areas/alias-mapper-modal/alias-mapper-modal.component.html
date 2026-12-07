@@ -1,0 +1,161 @@
+@if (aliasTerm) {
+<div role="dialog" aria-modal="true" aria-labelledby="alias-mapper-title"
+  class="fixed inset-0 z-[1050] flex items-center justify-center bg-black/75 backdrop-blur-md p-4 animate-in"
+  (click)="cancel()">
+  <div
+    class="w-full max-w-lg bg-gradient-to-b from-slate-900 via-slate-900 to-slate-950 border border-white/10 rounded-2xl p-6 shadow-2xl relative overflow-hidden space-y-4 animate-in"
+    (click)="$event.stopPropagation()">
+
+    <div
+      class="absolute -top-12 left-1/2 -translate-x-1/2 w-64 h-24 bg-indigo-500/20 blur-3xl rounded-full pointer-events-none">
+    </div>
+
+    <div class="flex items-start justify-between relative">
+      <div class="flex items-center gap-3">
+        <div
+          class="w-10 h-10 rounded-xl bg-indigo-500/10 border border-indigo-500/25 flex items-center justify-center text-indigo-400 shrink-0">
+          <admin-icon name="tag" [size]="18"></admin-icon>
+        </div>
+        <div>
+          <h3 id="alias-mapper-title" class="text-sm font-bold text-white">Map Alias to Practice Area</h3>
+          <p class="text-[11px] text-slate-400 mt-0.5">
+            Attach search queries and lawyer specializations to optimize public citizen discovery.
+          </p>
+        </div>
+      </div>
+      <button type="button" (click)="cancel()" aria-label="Close alias mapper modal" [adminTooltip]="'Close (Esc)'"
+        tooltipPosition="top"
+        class="text-slate-400 hover:text-white bg-transparent border-0 cursor-pointer p-1 rounded-lg hover:bg-white/5 transition">
+        <admin-icon name="x" [size]="16"></admin-icon>
+      </button>
+    </div>
+
+    <div class="p-3 rounded-xl bg-slate-950/80 border border-slate-800 flex items-center justify-between">
+      <div class="flex items-center gap-2 min-w-0">
+        <span class="text-[10px] font-bold uppercase tracking-wider text-slate-400 shrink-0">Incoming Term:</span>
+        <span
+          class="px-2.5 py-1 rounded-lg bg-rose-500/15 border border-rose-500/30 text-rose-300 font-mono text-xs font-bold truncate">
+          "{{ aliasTerm }}"
+        </span>
+      </div>
+      @if (isSmartMatch()) {
+      <span
+        class="text-[10px] font-bold px-2.5 py-1 rounded-full bg-emerald-500/15 text-emerald-300 border border-emerald-500/30 flex items-center gap-1 shrink-0">
+        <admin-icon name="sparkles" [size]="10"></admin-icon>
+        <span>Auto-Matched</span>
+      </span>
+      }
+    </div>
+
+    <div class="space-y-2">
+      <div class="flex items-center justify-between text-[10px] font-bold uppercase tracking-wider text-slate-400">
+        <span>Select Target Practice Area</span>
+        <span class="text-slate-500 font-mono">{{ filteredTargetAreas().length }} Areas Available</span>
+      </div>
+
+      <div class="relative">
+        <admin-icon name="search" [size]="13"
+          cssClass="absolute left-3 top-2.5 text-slate-400 pointer-events-none"></admin-icon>
+        <input type="text" [ngModel]="searchQuery()" (ngModelChange)="searchQuery.set($event)"
+          placeholder="Search by name, category, or keywords..." (keydown.enter)="confirm()"
+          [adminTooltip]="'Filter target practice areas by name, category, or alias'" tooltipPosition="top"
+          class="w-full pl-8 pr-8 py-2 bg-slate-950/90 border border-white/10 rounded-xl text-xs text-white placeholder-slate-500 outline-none focus:border-indigo-500 focus:ring-1 focus:ring-indigo-500 transition" />
+        @if (searchQuery()) {
+        <button type="button" (click)="searchQuery.set('')" aria-label="Clear target area search"
+          [adminTooltip]="'Clear search'" tooltipPosition="top"
+          class="absolute right-2.5 top-1/2 -translate-y-1/2 text-slate-400 hover:text-white bg-transparent border-0 p-0.5 cursor-pointer flex items-center">
+          <admin-icon name="x" [size]="12"></admin-icon>
+        </button>
+        }
+      </div>
+
+      <div class="max-h-44 overflow-y-auto space-y-1 pr-1 custom-scrollbar">
+        @if (isLoading && filteredTargetAreas().length === 0) {
+        <div class="space-y-1.5" aria-busy="true" aria-label="Loading catalog practice areas">
+          @for (i of [1,2,3]; track i) {
+          <admin-skeleton width="100%" height="52px" borderRadius="12px"></admin-skeleton>
+          }
+        </div>
+        } @else {
+        @for (area of filteredTargetAreas(); track area.id) {
+        <div role="button" tabindex="0" (click)="targetAreaId.set(area.id)" (keydown.enter)="targetAreaId.set(area.id)"
+          (keydown.space)="$event.preventDefault(); targetAreaId.set(area.id)"
+          [adminTooltip]="'Select ' + area.name + ' as target practice area'" tooltipPosition="top"
+          [ngClass]="targetAreaId() === area.id ? 'bg-indigo-600/20 border-indigo-500/60 text-white shadow-sm' : 'bg-slate-800/40 border-white/5 text-slate-300 hover:bg-slate-800/80'"
+          class="p-2.5 rounded-xl border flex items-center justify-between cursor-pointer transition select-none">
+          <div class="flex items-center gap-2.5 min-w-0">
+            <div
+              class="w-7 h-7 rounded-lg bg-slate-800/90 border border-white/10 flex items-center justify-center text-slate-300 shrink-0">
+              <admin-icon [name]="asIconName(area.icon)" [size]="13"></admin-icon>
+            </div>
+            <div class="min-w-0">
+              <div class="text-xs font-semibold truncate">{{ area.name }}</div>
+              <div class="text-[10px] text-slate-400 flex items-center gap-1.5 mt-0.5">
+                <span
+                  class="px-1.5 py-0.5 rounded bg-slate-900 border border-white/5 font-mono text-[9px] text-slate-300">{{
+                  area.category }}</span>
+                <span>&bull;</span>
+                <span>{{ (area.aliases || []).length }} aliases</span>
+              </div>
+            </div>
+          </div>
+          @if (targetAreaId() === area.id) {
+          <div
+            class="w-5 h-5 rounded-full bg-indigo-500 text-white flex items-center justify-center shrink-0 shadow-sm shadow-indigo-500/50">
+            <admin-icon name="check" [size]="11" [strokeWidth]="3"></admin-icon>
+          </div>
+          }
+        </div>
+        } @empty {
+        <div class="p-4 text-center text-xs text-slate-500 rounded-xl border border-white/5 bg-slate-950/40">
+          No practice areas match "{{ searchQuery() }}".
+        </div>
+        }
+        }
+      </div>
+    </div>
+
+    @if (selectedTargetArea(); as target) {
+    <div class="p-3.5 rounded-xl bg-slate-950/80 border border-white/5 space-y-2">
+      <div class="flex items-center justify-between text-[11px]">
+        <span class="text-[10px] text-slate-400 font-bold uppercase tracking-wider">Catalog Impact Preview</span>
+        <span class="text-emerald-400 font-mono text-[10px] font-bold">+1 Keyword Connected</span>
+      </div>
+      <div class="flex flex-wrap items-center gap-1.5 pt-1">
+        @for (al of (target.aliases || []).slice(0, 5); track $index) {
+        <span class="px-2 py-0.5 rounded-md bg-slate-800 text-slate-300 text-[10px] font-mono">{{ al }}</span>
+        }
+        @if ((target.aliases || []).length > 5) {
+        <span class="text-[10px] text-slate-500">+{{ target.aliases.length - 5 }} more</span>
+        }
+        <span
+          class="px-2 py-0.5 rounded-md bg-emerald-500/20 border border-emerald-500/40 text-emerald-300 text-[10px] font-mono font-bold flex items-center gap-1 animate-pulse">
+          <admin-icon name="plus" [size]="9"></admin-icon>
+          <span>"{{ aliasTerm }}"</span>
+        </span>
+      </div>
+    </div>
+    }
+
+    <div class="flex items-center gap-2 pt-2 border-t border-white/10">
+      <button type="button" (click)="confirm()" [disabled]="isMapping || !targetAreaId()"
+        [adminTooltip]="'Confirm mapping (Enter)'" tooltipPosition="top"
+        class="flex-1 py-2.5 px-4 bg-gradient-to-r from-indigo-500 via-indigo-600 to-purple-600 hover:from-indigo-400 hover:to-purple-500 text-white text-xs font-bold rounded-xl border-0 cursor-pointer shadow-lg shadow-indigo-500/25 transition flex items-center justify-center gap-2 disabled:opacity-50 disabled:cursor-not-allowed">
+        @if (isMapping) {
+        <admin-icon name="refresh" [size]="13" cssClass="animate-spin"></admin-icon>
+        <span>Mapping Alias...</span>
+        } @else {
+        <admin-icon name="check-circle" [size]="14"></admin-icon>
+        <span>Confirm &amp; Attach Alias</span>
+        <span class="text-[10px] px-1.5 py-0.5 rounded bg-black/20 text-indigo-200 font-mono">&#8629; Enter</span>
+        }
+      </button>
+
+      <button type="button" (click)="cancel()" [adminTooltip]="'Cancel and close (Esc)'" tooltipPosition="top"
+        class="px-4 py-2.5 bg-slate-800/80 hover:bg-slate-700 text-slate-300 hover:text-white text-xs font-semibold rounded-xl border border-white/10 cursor-pointer transition">
+        Cancel
+      </button>
+    </div>
+  </div>
+</div>
+}

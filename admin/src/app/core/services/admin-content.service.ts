@@ -19,9 +19,52 @@ import {
   TogglePinnedSectionResponse,
   ToggleFavoriteResponse,
   LegalResourceItem,
-  HelplineItem,
-  LegalTemplateItem
+  HelplineItem
 } from '../../pages/legal-content/legal-content.models';
+import {
+  AiSearchResourcesResponse,
+  ContentListResponse,
+  EmergencyScenarioDto,
+  HelplineMetrics,
+  ResourceAnalyticsDto,
+  ResourceBatchImportResponse,
+  ResourceBatchValidationResponse,
+  ResourceDuplicatesResponse,
+  ResourceGeoJsonResponse,
+  ResourceSummaryDto,
+  RightMutationResponse,
+  RightsAnalyticsDto,
+  RightScenarioMutationResponse,
+  StatutoryRightDto,
+  TemplateItem
+} from '../models/admin.models';
+
+export type BareActsListPayload = ApiResponse<BareAct[]> | BareAct[] | { data?: BareAct[]; acts?: BareAct[]; items?: BareAct[] };
+
+function buildHttpParams(params: object): HttpParams {
+  let httpParams = new HttpParams();
+  for (const [key, val] of Object.entries(params)) {
+    if (val !== null && val !== undefined && val !== '') {
+      httpParams = httpParams.set(key, typeof val === 'string' || typeof val === 'number' || typeof val === 'boolean' ? val : String(val));
+    }
+  }
+  return httpParams;
+}
+import {
+  PracticeAreaActionResponse,
+  PracticeAreaAnalyticsResponse,
+  PracticeAreaBulkDeleteResponse,
+  PracticeAreaBulkStatusResponse,
+  PracticeAreaDemandGapsResponse,
+  PracticeAreaDetailResponse,
+  PracticeAreaHistoryResponse,
+  PracticeAreaImportResponse,
+  PracticeAreaListResponse,
+  PracticeAreaLookupResponse,
+  PracticeAreaMutationResponse,
+  PracticeAreaQueryParams,
+  PracticeAreaToggleResponse
+} from '../../pages/practice-areas/practice-areas.models';
 
 @Injectable({ providedIn: 'root' })
 export class AdminContentService {
@@ -34,16 +77,16 @@ export class AdminContentService {
     public swrCache: SwrCacheService
   ) { }
 
-  getCachedHelplines(params: Record<string, any> = {}): ApiResponse<HelplineItem[]> | null {
-    return this.swrCache.get<ApiResponse<HelplineItem[]>>('helplines', params);
+  getCachedHelplines(params: object = {}): ContentListResponse<HelplineItem, HelplineMetrics> | null {
+    return this.swrCache.get<ContentListResponse<HelplineItem, HelplineMetrics>>('helplines', params as Record<string, unknown>);
   }
 
   clearHelplinesCache(): void {
     this.swrCache.invalidate('helplines');
   }
 
-  getCachedTemplates(params: Record<string, any> = {}): ApiResponse<LegalTemplateItem[]> | null {
-    return this.swrCache.get<ApiResponse<LegalTemplateItem[]>>('templates', params);
+  getCachedTemplates(params: object = {}): ContentListResponse<TemplateItem> | null {
+    return this.swrCache.get<ContentListResponse<TemplateItem>>('templates', params as Record<string, unknown>);
   }
 
   clearTemplatesCache(): void {
@@ -51,11 +94,11 @@ export class AdminContentService {
   }
 
   // -- Legal Content (Bare Acts & Sections) --
-  getActs(): Observable<ApiResponse<BareAct[]> | BareAct[] | { data?: BareAct[]; acts?: BareAct[]; items?: BareAct[] }> {
-    return this.http.get<any>(`${this.NODE_API}/acts?refresh=true`);
+  getActs(): Observable<BareActsListPayload> {
+    return this.http.get<BareActsListPayload>(`${this.NODE_API}/acts?refresh=true`);
   }
 
-  createAct(data: CreateActPayload | any): Observable<BareAct> {
+  createAct(data: CreateActPayload | Partial<BareAct>): Observable<BareAct> {
     return this.http.post<BareAct>(`${this.NODE_API}/admin/acts`, data);
   }
 
@@ -81,7 +124,7 @@ export class AdminContentService {
     }
   }
 
-  updateSection(shortName: string, sectionId: string, data: Partial<UpdateSectionPayload> | any): Observable<ApiResponse<void>> {
+  updateSection(shortName: string, sectionId: string, data: Partial<UpdateSectionPayload> | Record<string, unknown>): Observable<ApiResponse<void>> {
     this.invalidateActDetailCache(shortName);
     return this.http.put<ApiResponse<void>>(`${this.NODE_API}/admin/sections/${sectionId}`, { shortName, ...data });
   }
@@ -96,7 +139,7 @@ export class AdminContentService {
 
   patchActMetadata(shortName: string, data: EditMetaPayload): Observable<ApiResponse<{ actName: string; shortName: string; year: number; description: string }>> {
     this.invalidateActDetailCache(shortName);
-    return this.http.patch<ApiResponse<any>>(`${this.NODE_API}/admin/acts/${shortName}/metadata`, data);
+    return this.http.patch<ApiResponse<{ actName: string; shortName: string; year: number; description: string }>>(`${this.NODE_API}/admin/acts/${shortName}/metadata`, data);
   }
 
   deleteAct(shortName: string): Observable<ApiResponse<void>> {
@@ -121,18 +164,13 @@ export class AdminContentService {
   }
 
   syncPinnedSections(shortName: string, sectionIds: string[]): Observable<ApiResponse<{ pinnedCount: number }>> {
-    return this.http.post<ApiResponse<any>>(`${this.NODE_API}/admin/acts/${shortName}/pinned-sections/sync`, { sectionIds });
+    return this.http.post<ApiResponse<{ pinnedCount: number }>>(`${this.NODE_API}/admin/acts/${shortName}/pinned-sections/sync`, { sectionIds });
   }
 
   // -- Legal Resources --
-  getResources(params: Record<string, any> = {}): Observable<ApiResponse<LegalResourceItem[]>> {
-    let httpParams = new HttpParams();
-    Object.keys(params).forEach(key => {
-      if (params[key] !== null && params[key] !== undefined && params[key] !== '') {
-        httpParams = httpParams.set(key, params[key]);
-      }
-    });
-    return this.http.get<ApiResponse<LegalResourceItem[]>>(`${this.NODE_API}/admin/resources`, { params: httpParams });
+  getResources(params: object = {}): Observable<ContentListResponse<LegalResourceItem, ResourceSummaryDto>> {
+    const httpParams = buildHttpParams(params);
+    return this.http.get<ContentListResponse<LegalResourceItem, ResourceSummaryDto>>(`${this.NODE_API}/admin/resources`, { params: httpParams });
   }
 
   createResource(data: Partial<LegalResourceItem>): Observable<ApiResponse<LegalResourceItem>> {
@@ -147,15 +185,15 @@ export class AdminContentService {
     return this.http.delete<ApiResponse<void>>(`${this.NODE_API}/admin/resources/${id}`);
   }
 
-  validateResourceBatch(items: any[]): Observable<ApiResponse<any>> {
-    return this.http.post<ApiResponse<any>>(`${this.NODE_API}/admin/resources/batch-validate`, { items });
+  validateResourceBatch(items: Array<Record<string, unknown>>): Observable<ResourceBatchValidationResponse> {
+    return this.http.post<ResourceBatchValidationResponse>(`${this.NODE_API}/admin/resources/batch-validate`, { items });
   }
 
-  importResourceBatch(items: any[], duplicateStrategy: string = 'skip'): Observable<ApiResponse<any>> {
-    return this.http.post<ApiResponse<any>>(`${this.NODE_API}/admin/resources/batch-import`, { items, duplicateStrategy });
+  importResourceBatch(items: unknown[], duplicateStrategy: string = 'skip'): Observable<ResourceBatchImportResponse> {
+    return this.http.post<ResourceBatchImportResponse>(`${this.NODE_API}/admin/resources/batch-import`, { items, duplicateStrategy });
   }
 
-  verifyResourceCycle(id: string, data: any = {}): Observable<ApiResponse<LegalResourceItem>> {
+  verifyResourceCycle(id: string, data: { notes?: string; verifiedBy?: string } = {}): Observable<ApiResponse<LegalResourceItem>> {
     return this.http.patch<ApiResponse<LegalResourceItem>>(`${this.NODE_API}/admin/resources/${id}/verify-cycle`, data);
   }
 
@@ -177,53 +215,43 @@ export class AdminContentService {
 
   // ── Phase 5: Analytics, Duplicates, Geocoding, AI Search, GeoJSON & Summary ──
 
-  getResourceSummary(fresh = false): Observable<ApiResponse<any>> {
+  getResourceSummary(fresh = false): Observable<ApiResponse<ResourceSummaryDto>> {
     const params = fresh ? new HttpParams().set('fresh', 'true') : undefined;
-    return this.http.get<ApiResponse<any>>(`${this.NODE_API}/admin/resources/summary`, { params });
+    return this.http.get<ApiResponse<ResourceSummaryDto>>(`${this.NODE_API}/admin/resources/summary`, { params });
   }
 
-  getResourceGeoJson(params: Record<string, any> = {}): Observable<any> {
-    let httpParams = new HttpParams();
-    Object.keys(params).forEach(key => {
-      if (params[key] !== null && params[key] !== undefined && params[key] !== '') {
-        httpParams = httpParams.set(key, params[key]);
-      }
-    });
-    return this.http.get<any>(`${this.NODE_API}/admin/resources/geojson`, { params: httpParams });
+  getResourceGeoJson(params: object = {}): Observable<ResourceGeoJsonResponse> {
+    const httpParams = buildHttpParams(params);
+    return this.http.get<ResourceGeoJsonResponse>(`${this.NODE_API}/admin/resources/geojson`, { params: httpParams });
   }
 
-  getResourceAnalytics(): Observable<ApiResponse<any>> {
-    return this.http.get<ApiResponse<any>>(`${this.NODE_API}/admin/resources/analytics`);
+  getResourceAnalytics(): Observable<ApiResponse<ResourceAnalyticsDto>> {
+    return this.http.get<ApiResponse<ResourceAnalyticsDto>>(`${this.NODE_API}/admin/resources/analytics`);
   }
 
-  getResourceDuplicates(): Observable<ApiResponse<any>> {
-    return this.http.get<ApiResponse<any>>(`${this.NODE_API}/admin/resources/duplicates`);
+  getResourceDuplicates(): Observable<ResourceDuplicatesResponse<LegalResourceItem>> {
+    return this.http.get<ResourceDuplicatesResponse<LegalResourceItem>>(`${this.NODE_API}/admin/resources/duplicates`);
   }
 
-  mergeResourceDuplicates(primaryId: string, duplicateId: string): Observable<ApiResponse<any>> {
-    return this.http.post<ApiResponse<any>>(`${this.NODE_API}/admin/resources/duplicates/merge`, { primaryId, duplicateId });
+  mergeResourceDuplicates(primaryId: string, duplicateId: string): Observable<ApiResponse<{ mergedId?: string }>> {
+    return this.http.post<ApiResponse<{ mergedId?: string }>>(`${this.NODE_API}/admin/resources/duplicates/merge`, { primaryId, duplicateId });
   }
 
-  geocodeMissingResources(): Observable<ApiResponse<any>> {
-    return this.http.post<ApiResponse<any>>(`${this.NODE_API}/admin/resources/geocode-missing`, {});
+  geocodeMissingResources(): Observable<ApiResponse<{ updatedCount?: number; geocodedCount?: number }>> {
+    return this.http.post<ApiResponse<{ updatedCount?: number; geocodedCount?: number }>>(`${this.NODE_API}/admin/resources/geocode-missing`, {});
   }
 
-  aiSearchResources(query: string): Observable<ApiResponse<any>> {
-    return this.http.post<ApiResponse<any>>(`${this.NODE_API}/admin/resources/ai-search`, { query });
+  aiSearchResources(query: string): Observable<AiSearchResourcesResponse> {
+    return this.http.post<AiSearchResourcesResponse>(`${this.NODE_API}/admin/resources/ai-search`, { query });
   }
 
   // -- Helplines & Emergency Directories --
-  getHelplines(params: Record<string, any> = {}): Observable<ApiResponse<HelplineItem[]>> {
-    let httpParams = new HttpParams();
-    Object.keys(params).forEach(key => {
-      if (params[key] !== null && params[key] !== undefined && params[key] !== '') {
-        httpParams = httpParams.set(key, params[key]);
-      }
-    });
-    return this.http.get<ApiResponse<HelplineItem[]>>(`${this.NODE_API}/admin/helplines`, { params: httpParams }).pipe(
+  getHelplines(params: object = {}): Observable<ContentListResponse<HelplineItem, HelplineMetrics>> {
+    const httpParams = buildHttpParams(params);
+    return this.http.get<ContentListResponse<HelplineItem, HelplineMetrics>>(`${this.NODE_API}/admin/helplines`, { params: httpParams }).pipe(
       tap(res => {
         if (res && res.success) {
-          this.swrCache.set('helplines', params, res);
+          this.swrCache.set('helplines', params as Record<string, unknown>, res);
         }
       })
     );
@@ -247,7 +275,7 @@ export class AdminContentService {
     );
   }
 
-  verifyHelplinePing(id: string, data: any = {}): Observable<ApiResponse<HelplineItem>> {
+  verifyHelplinePing(id: string, data: { notes?: string; verifiedBy?: string } = {}): Observable<ApiResponse<HelplineItem>> {
     return this.http.post<ApiResponse<HelplineItem>>(`${this.NODE_API}/admin/helplines/${id}/verify-ping`, data).pipe(
       tap(() => this.clearHelplinesCache())
     );
@@ -260,17 +288,12 @@ export class AdminContentService {
   }
 
   // -- Template & Draft Catalog --
-  getTemplates(params: Record<string, any> = {}): Observable<ApiResponse<LegalTemplateItem[]>> {
-    let httpParams = new HttpParams();
-    Object.keys(params).forEach(key => {
-      if (params[key] !== null && params[key] !== undefined && params[key] !== '') {
-        httpParams = httpParams.set(key, params[key]);
-      }
-    });
-    return this.http.get<ApiResponse<LegalTemplateItem[]>>(`${this.NODE_API}/admin/templates`, { params: httpParams }).pipe(
+  getTemplates(params: object = {}): Observable<ContentListResponse<TemplateItem>> {
+    const httpParams = buildHttpParams(params);
+    return this.http.get<ContentListResponse<TemplateItem>>(`${this.NODE_API}/admin/templates`, { params: httpParams }).pipe(
       tap(res => {
         if (res && res.success) {
-          this.swrCache.set('templates', params, res);
+          this.swrCache.set('templates', params as Record<string, unknown>, res);
         }
       })
     );
@@ -283,65 +306,159 @@ export class AdminContentService {
   }
 
   // -- Statutory Citizen Rights & Safeguards Catalog --
-  getRights(params: Record<string, any> = {}): Observable<any> {
-    let httpParams = new HttpParams();
-    Object.keys(params).forEach(key => {
-      if (params[key] !== null && params[key] !== undefined && params[key] !== '') {
-        httpParams = httpParams.set(key, params[key]);
-      }
-    });
-    return this.http.get<any>(`${this.NODE_API}/admin/rights`, { params: httpParams });
+  getRights(params: object = {}): Observable<ApiResponse<StatutoryRightDto[]>> {
+    const httpParams = buildHttpParams(params);
+    return this.http.get<ApiResponse<StatutoryRightDto[]>>(`${this.NODE_API}/admin/rights`, { params: httpParams });
   }
 
-  getRight(id: string): Observable<any> {
-    return this.http.get<any>(`${this.NODE_API}/admin/rights/${encodeURIComponent(id)}`);
+  getRight(id: string): Observable<ApiResponse<StatutoryRightDto>> {
+    return this.http.get<ApiResponse<StatutoryRightDto>>(`${this.NODE_API}/admin/rights/${encodeURIComponent(id)}`);
   }
 
-  createRight(data: any): Observable<any> {
-    return this.http.post<any>(`${this.NODE_API}/admin/rights`, data);
+  createRight(data: Partial<StatutoryRightDto>): Observable<RightMutationResponse> {
+    return this.http.post<RightMutationResponse>(`${this.NODE_API}/admin/rights`, data);
   }
 
-  updateRight(id: string, data: any): Observable<any> {
-    return this.http.put<any>(`${this.NODE_API}/admin/rights/${encodeURIComponent(id)}`, data);
+  updateRight(id: string, data: Partial<StatutoryRightDto>): Observable<RightMutationResponse> {
+    return this.http.put<RightMutationResponse>(`${this.NODE_API}/admin/rights/${encodeURIComponent(id)}`, data);
   }
 
-  deleteRight(id: string): Observable<any> {
-    return this.http.delete<any>(`${this.NODE_API}/admin/rights/${encodeURIComponent(id)}`);
+  deleteRight(id: string): Observable<RightMutationResponse> {
+    return this.http.delete<RightMutationResponse>(`${this.NODE_API}/admin/rights/${encodeURIComponent(id)}`);
   }
 
-  togglePopularRight(id: string): Observable<any> {
-    return this.http.patch<any>(`${this.NODE_API}/admin/rights/${encodeURIComponent(id)}/toggle-popular`, {});
+  togglePopularRight(id: string): Observable<RightMutationResponse> {
+    return this.http.patch<RightMutationResponse>(`${this.NODE_API}/admin/rights/${encodeURIComponent(id)}/toggle-popular`, {});
   }
 
-  togglePublishRight(id: string): Observable<any> {
-    return this.http.patch<any>(`${this.NODE_API}/admin/rights/${encodeURIComponent(id)}/toggle-publish`, {});
+  togglePublishRight(id: string): Observable<RightMutationResponse> {
+    return this.http.patch<RightMutationResponse>(`${this.NODE_API}/admin/rights/${encodeURIComponent(id)}/toggle-publish`, {});
   }
 
-  syncRightsCatalog(): Observable<any> {
-    return this.http.post<any>(`${this.NODE_API}/admin/rights/sync-catalog`, {});
+  syncRightsCatalog(): Observable<RightMutationResponse> {
+    return this.http.post<RightMutationResponse>(`${this.NODE_API}/admin/rights/sync-catalog`, {});
   }
 
-  getRightsScenarios(): Observable<any> {
-    return this.http.get<any>(`${this.NODE_API}/admin/rights/scenarios`);
+  getRightsScenarios(): Observable<ApiResponse<EmergencyScenarioDto[]>> {
+    return this.http.get<ApiResponse<EmergencyScenarioDto[]>>(`${this.NODE_API}/admin/rights/scenarios`);
   }
 
-  createScenario(data: any): Observable<any> {
-    return this.http.post<any>(`${this.NODE_API}/admin/rights/scenarios`, data);
+  createScenario(data: Partial<EmergencyScenarioDto>): Observable<RightScenarioMutationResponse> {
+    return this.http.post<RightScenarioMutationResponse>(`${this.NODE_API}/admin/rights/scenarios`, data);
   }
 
-  updateScenario(id: string, data: any): Observable<any> {
-    return this.http.put<any>(`${this.NODE_API}/admin/rights/scenarios/${encodeURIComponent(id)}`, data);
+  updateScenario(id: string, data: Partial<EmergencyScenarioDto>): Observable<RightScenarioMutationResponse> {
+    return this.http.put<RightScenarioMutationResponse>(`${this.NODE_API}/admin/rights/scenarios/${encodeURIComponent(id)}`, data);
   }
 
-  deleteScenario(id: string): Observable<any> {
-    return this.http.delete<any>(`${this.NODE_API}/admin/rights/scenarios/${encodeURIComponent(id)}`);
+  deleteScenario(id: string): Observable<RightScenarioMutationResponse> {
+    return this.http.delete<RightScenarioMutationResponse>(`${this.NODE_API}/admin/rights/scenarios/${encodeURIComponent(id)}`);
   }
 
-  aiCodifyRight(legalText: string): Observable<any> {
-    return this.http.post<any>(`${this.NODE_API}/admin/rights/ai-codify`, { legalText });
+  aiCodifyRight(legalText: string): Observable<ApiResponse<Partial<StatutoryRightDto>>> {
+    return this.http.post<ApiResponse<Partial<StatutoryRightDto>>>(`${this.NODE_API}/admin/rights/ai-codify`, { legalText });
   }
 
-  getRightsAnalytics(): Observable<any> {
-    return this.http.get<any>(`${this.NODE_API}/admin/rights/analytics`);
+  getRightsAnalytics(): Observable<ApiResponse<RightsAnalyticsDto>> {
+    return this.http.get<ApiResponse<RightsAnalyticsDto>>(`${this.NODE_API}/admin/rights/analytics`);
+  }
+
+  // ──────────────────────────────────────────────────
+  // Practice Areas Admin CRUD
+  // ──────────────────────────────────────────────────
+
+  getPracticeAreas(params: PracticeAreaQueryParams = {}): Observable<PracticeAreaListResponse> {
+    let p = new HttpParams();
+    if (params.page) p = p.set('page', params.page);
+    if (params.limit) p = p.set('limit', params.limit);
+    if (params.search) p = p.set('search', params.search);
+    if (params.category) p = p.set('category', params.category);
+    if (params.status && params.status !== 'all') p = p.set('status', params.status);
+    if (params.health && params.health !== 'all') p = p.set('health', params.health);
+    if (params.advocates && params.advocates !== 'all') p = p.set('advocates', params.advocates);
+    if (params.pinned) p = p.set('pinned', 'true');
+    if (params.sortBy) p = p.set('sortBy', params.sortBy);
+    if (params.sortDir) p = p.set('sortDir', params.sortDir);
+    return this.http.get<PracticeAreaListResponse>(`${this.NODE_API}/admin/practice-areas`, { params: p });
+  }
+
+  getPracticeAreasLookup(): Observable<PracticeAreaLookupResponse> {
+    return this.http.get<PracticeAreaLookupResponse>(`${this.NODE_API}/admin/practice-areas/lookup`);
+  }
+
+  getPracticeArea(id: string): Observable<PracticeAreaDetailResponse> {
+    return this.http.get<PracticeAreaDetailResponse>(`${this.NODE_API}/admin/practice-areas/${encodeURIComponent(id)}`);
+  }
+
+  createPracticeArea(data: Record<string, unknown>): Observable<PracticeAreaMutationResponse> {
+    return this.http.post<PracticeAreaMutationResponse>(`${this.NODE_API}/admin/practice-areas`, data);
+  }
+
+  updatePracticeArea(id: string, data: Record<string, unknown>): Observable<PracticeAreaMutationResponse> {
+    return this.http.put<PracticeAreaMutationResponse>(`${this.NODE_API}/admin/practice-areas/${encodeURIComponent(id)}`, data);
+  }
+
+  deletePracticeArea(id: string): Observable<PracticeAreaActionResponse> {
+    return this.http.delete<PracticeAreaActionResponse>(`${this.NODE_API}/admin/practice-areas/${encodeURIComponent(id)}`);
+  }
+
+  togglePopularPracticeArea(id: string): Observable<PracticeAreaToggleResponse> {
+    return this.http.patch<PracticeAreaToggleResponse>(`${this.NODE_API}/admin/practice-areas/${encodeURIComponent(id)}/toggle-popular`, {});
+  }
+
+  togglePublishPracticeArea(id: string): Observable<PracticeAreaToggleResponse> {
+    return this.http.patch<PracticeAreaToggleResponse>(`${this.NODE_API}/admin/practice-areas/${encodeURIComponent(id)}/toggle-publish`, {});
+  }
+
+  toggleFeaturedPracticeArea(id: string): Observable<PracticeAreaToggleResponse> {
+    return this.http.patch<PracticeAreaToggleResponse>(`${this.NODE_API}/admin/practice-areas/${encodeURIComponent(id)}/toggle-featured`, {});
+  }
+
+  backfillPracticeAreaAliases(): Observable<PracticeAreaActionResponse> {
+    return this.http.patch<PracticeAreaActionResponse>(`${this.NODE_API}/admin/practice-areas/backfill-aliases`, {});
+  }
+
+  getPracticeAreaAnalytics(): Observable<PracticeAreaAnalyticsResponse> {
+    return this.http.get<PracticeAreaAnalyticsResponse>(`${this.NODE_API}/admin/practice-areas/analytics`);
+  }
+
+  getPracticeAreaDemandGaps(): Observable<PracticeAreaDemandGapsResponse> {
+    return this.http.get<PracticeAreaDemandGapsResponse>(`${this.NODE_API}/admin/practice-areas/demand-gaps`);
+  }
+
+  dismissPracticeAreaDemandGap(id: string): Observable<PracticeAreaActionResponse> {
+    return this.http.delete<PracticeAreaActionResponse>(`${this.NODE_API}/admin/practice-areas/demand-gaps/${encodeURIComponent(id)}`);
+  }
+
+  addPracticeAreaAlias(id: string, alias: string): Observable<PracticeAreaToggleResponse> {
+    return this.http.patch<PracticeAreaToggleResponse>(`${this.NODE_API}/admin/practice-areas/${encodeURIComponent(id)}/aliases`, { alias });
+  }
+
+  reorderPracticeAreas(items: { id: string; sortOrder: number }[], offset = 0): Observable<PracticeAreaActionResponse> {
+    return this.http.patch<PracticeAreaActionResponse>(`${this.NODE_API}/admin/practice-areas/reorder`, { items, offset });
+  }
+
+  autoSequencePracticeAreas(): Observable<PracticeAreaActionResponse> {
+    return this.http.patch<PracticeAreaActionResponse>(`${this.NODE_API}/admin/practice-areas/reorder`, { mode: 'auto-sequence' });
+  }
+
+  pinPracticeAreaToTop(id: string): Observable<PracticeAreaToggleResponse> {
+    return this.http.patch<PracticeAreaToggleResponse>(`${this.NODE_API}/admin/practice-areas/${encodeURIComponent(id)}/pin-top`, {});
+  }
+
+  getPracticeAreaHistory(id: string): Observable<PracticeAreaHistoryResponse> {
+    return this.http.get<PracticeAreaHistoryResponse>(`${this.NODE_API}/admin/practice-areas/${encodeURIComponent(id)}/history`);
+  }
+
+  importPracticeAreas(items: Record<string, unknown>[], strategy: 'upsert' | 'skip_existing' = 'upsert'): Observable<PracticeAreaImportResponse> {
+    return this.http.post<PracticeAreaImportResponse>(`${this.NODE_API}/admin/practice-areas/import`, { items, strategy });
+  }
+
+  bulkUpdatePracticeAreasStatus(ids: string[], patch: Record<string, boolean>, changeNote?: string): Observable<PracticeAreaBulkStatusResponse> {
+    return this.http.patch<PracticeAreaBulkStatusResponse>(`${this.NODE_API}/admin/practice-areas/bulk-status`, { ids, patch, changeNote });
+  }
+
+  bulkDeletePracticeAreas(ids: string[]): Observable<PracticeAreaBulkDeleteResponse> {
+    return this.http.post<PracticeAreaBulkDeleteResponse>(`${this.NODE_API}/admin/practice-areas/bulk-delete`, { ids });
   }
 }

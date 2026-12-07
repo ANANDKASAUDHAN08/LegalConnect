@@ -1,0 +1,542 @@
+@if (isAnalyticsLoading && !analytics) {
+<div class="p-2 sm:p-4 space-y-6" aria-busy="true" aria-label="Loading analytics dashboard">
+  <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+    @for (i of [1,2,3,4]; track i) {
+    <admin-skeleton width="100%" height="142px" borderRadius="20px"></admin-skeleton>
+    }
+  </div>
+  <div class="grid grid-cols-1 lg:grid-cols-2 gap-6">
+    @for (p of [1,2,3,4]; track p) {
+    <admin-skeleton width="100%" height="290px" borderRadius="16px"></admin-skeleton>
+    }
+  </div>
+  <admin-skeleton width="100%" height="200px" borderRadius="16px"></admin-skeleton>
+</div>
+} @else if (analyticsError && !analytics) {
+<admin-empty-state title="Unable to Load Analytics"
+  message="We could not retrieve catalog intelligence metrics from the server. Please retry." [showAction]="true"
+  actionLabel="Retry Analytics" [hasCustomIcon]="true" (action)="retryAnalytics.emit()">
+  <admin-icon icon name="alert-triangle" [size]="28" cssClass="text-rose-400"></admin-icon>
+</admin-empty-state>
+} @else {
+@if (analytics; as stats) {
+<div class="space-y-6 animate-in">
+
+  <!-- 1. Executive KPI Summary Row -->
+  <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+    <div [adminTooltip]="'Share of registered practice areas currently published live on the citizen portal'"
+      tooltipPosition="top"
+      class="p-6 rounded-[20px] bg-slate-900/90 border border-white/10 shadow-lg flex flex-col justify-between relative overflow-hidden group hover:border-indigo-500/40 transition">
+      <div class="flex items-center justify-between">
+        <div
+          class="w-10 h-10 rounded-xl bg-indigo-500/10 border border-indigo-500/25 flex items-center justify-center text-indigo-400">
+          <admin-icon name="layers" [size]="16"></admin-icon>
+        </div>
+        <span
+          class="text-xs font-bold px-3.5 py-1 rounded-full bg-emerald-500/10 text-emerald-400 border border-emerald-500/25">
+          {{ analyticsPublishedRate() }}% Live
+        </span>
+      </div>
+      <div>
+        <div class="flex items-baseline gap-2.5 mt-2">
+          <span class="text-2xl font-black text-white font-mono tracking-tight">{{ analyticsTotalAreas() }}</span>
+          <span class="text-sm font-bold text-slate-300">Practice Areas Catalog</span>
+        </div>
+        <div class="flex items-center gap-2.5 text-xs mt-1.5">
+          <span class="text-emerald-400 font-semibold">{{ stats.summary.published || 0 }} Published</span>
+          <span class="text-slate-600">&bull;</span>
+          <span class="text-slate-400 font-medium">{{ stats.summary.drafts || 0 }} Drafts</span>
+        </div>
+      </div>
+      <div class="mt-3 h-[3px] w-full bg-slate-800/80 rounded-full overflow-hidden">
+        <div class="h-full rounded-full bg-emerald-500 transition-all duration-500"
+          [style.width.%]="analyticsPublishedRate()"></div>
+      </div>
+    </div>
+
+    <div [adminTooltip]="'Percentage of verified advocate specializations matched to catalog names or aliases'"
+      tooltipPosition="top"
+      class="p-6 rounded-[20px] bg-slate-900/90 border border-white/10 shadow-lg flex flex-col justify-between relative overflow-hidden group hover:border-sky-500/40 transition">
+      <div class="flex items-center justify-between">
+        <div
+          class="w-10 h-10 rounded-xl bg-sky-500/10 border border-sky-500/25 flex items-center justify-center text-sky-400">
+          <admin-icon name="users" [size]="16"></admin-icon>
+        </div>
+        @if ((stats.unmatchedSpecializations.length || 0) > 0) {
+        <span class="text-xs font-bold px-3.5 py-1 rounded-full bg-rose-500/10 text-rose-400 border border-rose-500/25">
+          {{ stats.unmatchedSpecializations.length }} Unmapped
+        </span>
+        } @else {
+        <span
+          class="text-xs font-bold px-3.5 py-1 rounded-full bg-emerald-500/10 text-emerald-400 border border-emerald-500/25">
+          100% Fit
+        </span>
+        }
+      </div>
+      <div>
+        <div class="flex items-baseline gap-2.5 mt-2">
+          <span class="text-2xl font-black text-white font-mono tracking-tight">{{ analyticsSpecMatchRate() }}%</span>
+          <span class="text-sm font-bold text-slate-300">Advocate Taxonomy Fit</span>
+        </div>
+        <div class="flex items-center gap-2.5 text-xs mt-1.5">
+          <span class="text-sky-400 font-semibold">{{ (stats.lawyerSpecializationCount || 0) -
+            (stats.unmatchedSpecializations.length || 0) }} Matched</span>
+          <span class="text-slate-600">&bull;</span>
+          <span class="text-slate-400 font-medium">{{ stats.lawyerSpecializationCount || 0 }} Total Specs</span>
+        </div>
+      </div>
+      <div class="mt-3 h-[3px] w-full bg-slate-800/80 rounded-full overflow-hidden">
+        <div class="h-full rounded-full bg-sky-500 transition-all duration-500"
+          [style.width.%]="analyticsSpecMatchRate()"></div>
+      </div>
+    </div>
+
+    <div [adminTooltip]="'Average 100-point taxonomy completeness score across bilingual copy, acts, FAQs, and stages'"
+      tooltipPosition="top"
+      class="p-6 rounded-[20px] bg-slate-900/90 border border-white/10 shadow-lg flex flex-col justify-between relative overflow-hidden group hover:border-amber-500/40 transition">
+      <div class="flex items-center justify-between">
+        <div
+          class="w-10 h-10 rounded-xl bg-amber-500/10 border border-amber-500/25 flex items-center justify-center text-amber-400">
+          <admin-icon name="activity" [size]="16"></admin-icon>
+        </div>
+        @if (lowHealthAreasCount() > 0) {
+        <button type="button" (click)="drilldownFilter.emit('low-health')"
+          [adminTooltip]="'Filter table by low completeness areas'"
+          class="inline-flex items-center gap-1 text-xs font-bold px-3.5 py-1 rounded-full bg-amber-500/10 text-amber-400 border border-amber-500/25 hover:bg-amber-500/20 cursor-pointer transition">
+          <span>{{ lowHealthAreasCount() }} Need Work</span>
+          <admin-icon name="arrow-right" [size]="11"></admin-icon>
+        </button>
+        } @else {
+        <span
+          class="text-xs font-bold px-3.5 py-1 rounded-full bg-emerald-500/10 text-emerald-400 border border-emerald-500/25">
+          Optimal
+        </span>
+        }
+      </div>
+      <div>
+        <div class="flex items-baseline gap-2.5 mt-2">
+          <span class="text-2xl font-black text-white font-mono tracking-tight">{{ avgHealthScore() }}%</span>
+          <span class="text-sm font-bold text-slate-300">Completeness Index</span>
+        </div>
+        <div class="flex items-center gap-2.5 text-xs mt-1.5">
+          <span class="text-amber-400 font-semibold">{{ analyticsTotalAreas() - lowHealthAreasCount() }} Ready</span>
+          <span class="text-slate-600">&bull;</span>
+          <span class="text-slate-400 font-medium">{{ lowHealthAreasCount() }} Incomplete</span>
+        </div>
+      </div>
+      <div class="mt-3 h-[3px] w-full bg-slate-800/80 rounded-full overflow-hidden">
+        <div class="h-full rounded-full bg-amber-500 transition-all duration-500" [style.width.%]="avgHealthScore()">
+        </div>
+      </div>
+    </div>
+
+    <div [adminTooltip]="'Published practice areas currently lacking any verified advocate coverage'"
+      tooltipPosition="top"
+      class="p-6 rounded-[20px] bg-slate-900/90 border border-white/10 shadow-lg flex flex-col justify-between relative overflow-hidden group hover:border-rose-500/40 transition">
+      <div class="flex items-center justify-between">
+        <div
+          class="w-10 h-10 rounded-xl bg-rose-500/10 border border-rose-500/25 flex items-center justify-center text-rose-400">
+          <admin-icon name="alert-triangle" [size]="16"></admin-icon>
+        </div>
+        @if (zeroAdvocatePublishedAreas().length > 0) {
+        <button type="button" (click)="drilldownFilter.emit('zero-advocates')"
+          [adminTooltip]="'View published areas with zero advocates in Table'"
+          class="inline-flex items-center gap-1 text-xs font-bold px-3.5 py-1 rounded-full bg-rose-500/10 text-rose-400 border border-rose-500/25 hover:bg-rose-500/20 cursor-pointer transition">
+          <span>Supply Risk</span>
+          <admin-icon name="arrow-right" [size]="11"></admin-icon>
+        </button>
+        } @else {
+        <span
+          class="text-xs font-bold px-3.5 py-1 rounded-full bg-emerald-500/10 text-emerald-400 border border-emerald-500/25">
+          Fully Covered
+        </span>
+        }
+      </div>
+      <div>
+        <div class="flex items-baseline gap-2.5 mt-2">
+          <span class="text-2xl font-black text-white font-mono tracking-tight">{{ zeroAdvocatePublishedAreas().length
+            }}</span>
+          <span class="text-sm font-bold text-slate-300">Zero-Advocate Areas</span>
+        </div>
+        <div class="flex items-center gap-2.5 text-xs mt-1.5">
+          <span class="text-rose-400 font-semibold">{{ zeroAdvocatePublishedAreas().length }} Deficits</span>
+          <span class="text-slate-600">&bull;</span>
+          <span class="text-slate-400 font-medium">{{ analyticsTotalAreas() - zeroAdvocatePublishedAreas().length }}
+            Covered</span>
+        </div>
+      </div>
+      <div class="mt-3 h-[3px] w-full bg-slate-800/80 rounded-full overflow-hidden">
+        <div class="h-full rounded-full"
+          [ngClass]="zeroAdvocatePublishedAreas().length > 0 ? 'bg-rose-500' : 'bg-emerald-500'"
+          [style.width.%]="zeroAdvocatePublishedAreas().length > 0 ? (zeroAdvocatePublishedAreas().length / (analyticsTotalAreas() || 1)) * 100 : 100">
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- 2. Category Distribution, Completeness Matrix, Supply Deficits & Unmatched Specializations -->
+  <div class="grid grid-cols-1 lg:grid-cols-2 gap-6">
+    <div class="p-6 rounded-2xl bg-slate-900/80 border border-white/10 shadow-lg flex flex-col justify-between">
+      <div>
+        <div class="flex items-center justify-between mb-3">
+          <div>
+            <h3 class="text-xs font-black uppercase tracking-widest text-slate-400">Category Taxonomy Distribution</h3>
+            <p class="text-[11px] text-slate-500 mt-0.5">Click any category to filter and manage those areas in Table
+              view.</p>
+          </div>
+          <span
+            class="text-xs font-bold px-2.5 py-1 rounded-full bg-indigo-500/15 text-indigo-400 border border-indigo-500/25">
+            {{ sortedCategoryStats().length }} Categories
+          </span>
+        </div>
+
+        <div class="space-y-3 mt-4 max-h-[340px] overflow-y-auto pr-1">
+          @for (entry of sortedCategoryStats(); track entry.category) {
+          <div role="button" tabindex="0" (click)="drilldownCategory.emit(entry.category)"
+            (keydown.enter)="drilldownCategory.emit(entry.category)"
+            (keydown.space)="$event.preventDefault(); drilldownCategory.emit(entry.category)"
+            [adminTooltip]="'Click to view all ' + entry.count + ' practice areas in ' + entry.category"
+            class="p-2.5 rounded-xl hover:bg-slate-800/60 transition cursor-pointer group border border-transparent hover:border-white/10">
+            <div class="flex items-center justify-between text-xs mb-1.5">
+              <span class="font-bold text-slate-300 group-hover:text-indigo-300 transition flex items-center gap-1.5">
+                <span>{{ entry.category }}</span>
+                <admin-icon name="arrow-right" [size]="12"
+                  cssClass="text-slate-500 group-hover:text-indigo-400 opacity-0 group-hover:opacity-100 transition"></admin-icon>
+              </span>
+              <div class="flex items-center gap-2">
+                <span class="text-[11px] text-slate-400 font-medium">{{ entry.percentage }}%</span>
+                <span
+                  class="font-mono font-bold text-white bg-slate-800 px-2 py-0.5 rounded-md border border-white/5">{{
+                  entry.count }}</span>
+              </div>
+            </div>
+            <div class="h-2 w-full rounded-full bg-slate-800/80 overflow-hidden">
+              <div
+                class="h-full rounded-full transition-all duration-500 bg-gradient-to-r from-indigo-500 to-purple-500"
+                [style.width.%]="entry.percentage"></div>
+            </div>
+          </div>
+          }
+        </div>
+      </div>
+
+      <div class="mt-4 pt-4 border-t border-white/10 flex items-center justify-between text-xs text-slate-400">
+        <span>Total Catalog Volume: <strong class="text-white">{{ analyticsTotalAreas() }} areas</strong></span>
+        <button type="button" (click)="switchViewTable.emit()" [adminTooltip]="'Switch to Table view'"
+          class="inline-flex items-center gap-1 text-indigo-400 hover:underline font-bold bg-transparent border-0 cursor-pointer">
+          <span>View All in Table</span>
+          <admin-icon name="arrow-right" [size]="12"></admin-icon>
+        </button>
+      </div>
+    </div>
+
+    <div class="p-6 rounded-2xl bg-slate-900/80 border border-white/10 shadow-lg flex flex-col justify-between">
+      <div>
+        <div class="flex items-center justify-between mb-3">
+          <div>
+            <h3 class="text-xs font-black uppercase tracking-widest text-slate-400">Content Quality &amp; Completeness
+              Matrix</h3>
+            <p class="text-[11px] text-slate-500 mt-0.5">Direct action triggers for missing translations, acts and
+              metadata.</p>
+          </div>
+          <span
+            class="text-xs font-bold px-2.5 py-1 rounded-full bg-amber-500/15 text-amber-400 border border-amber-500/25">
+            {{ lowHealthAreasCount() }} Areas Under 80%
+          </span>
+        </div>
+
+        <div class="grid grid-cols-2 gap-3 mt-4">
+          <div role="button" tabindex="0" (click)="drilldownFilter.emit('missing-hi')"
+            (keydown.enter)="drilldownFilter.emit('missing-hi')"
+            (keydown.space)="$event.preventDefault(); drilldownFilter.emit('missing-hi')"
+            [adminTooltip]="'View areas missing Hindi title or description'"
+            class="p-3.5 rounded-xl bg-slate-950/60 border border-white/5 hover:border-amber-500/30 hover:bg-slate-900 cursor-pointer transition group">
+            <div class="flex items-center justify-between text-xs mb-1">
+              <span class="text-slate-400 font-semibold group-hover:text-amber-400 transition">Missing Hindi</span>
+              <span class="font-mono font-bold text-amber-400">{{ missingHindiCount() }}</span>
+            </div>
+            <div class="text-[10px] text-slate-500">Need Hindi localization</div>
+          </div>
+
+          <div role="button" tabindex="0" (click)="drilldownFilter.emit('missing-acts')"
+            (keydown.enter)="drilldownFilter.emit('missing-acts')"
+            (keydown.space)="$event.preventDefault(); drilldownFilter.emit('missing-acts')"
+            [adminTooltip]="'View areas with fewer than 2 relevant acts'"
+            class="p-3.5 rounded-xl bg-slate-950/60 border border-white/5 hover:border-indigo-500/30 hover:bg-slate-900 cursor-pointer transition group">
+            <div class="flex items-center justify-between text-xs mb-1">
+              <span class="text-slate-400 font-semibold group-hover:text-indigo-400 transition">Missing Bare Acts</span>
+              <span class="font-mono font-bold text-indigo-400">{{ missingActsCount() }}</span>
+            </div>
+            <div class="text-[10px] text-slate-500">Need statutory citations</div>
+          </div>
+
+          <div role="button" tabindex="0" (click)="drilldownFilter.emit('missing-faqs')"
+            (keydown.enter)="drilldownFilter.emit('missing-faqs')"
+            (keydown.space)="$event.preventDefault(); drilldownFilter.emit('missing-faqs')"
+            [adminTooltip]="'View areas with fewer than 2 client FAQs'"
+            class="p-3.5 rounded-xl bg-slate-950/60 border border-white/5 hover:border-sky-500/30 hover:bg-slate-900 cursor-pointer transition group">
+            <div class="flex items-center justify-between text-xs mb-1">
+              <span class="text-slate-400 font-semibold group-hover:text-sky-400 transition">Missing FAQs</span>
+              <span class="font-mono font-bold text-sky-400">{{ missingFaqsCount() }}</span>
+            </div>
+            <div class="text-[10px] text-slate-500">Need Q&amp;A guidance</div>
+          </div>
+
+          <div role="button" tabindex="0" (click)="drilldownFilter.emit('missing-simple')"
+            (keydown.enter)="drilldownFilter.emit('missing-simple')"
+            (keydown.space)="$event.preventDefault(); drilldownFilter.emit('missing-simple')"
+            [adminTooltip]="'View areas lacking jargon-free citizen summaries'"
+            class="p-3.5 rounded-xl bg-slate-950/60 border border-white/5 hover:border-purple-500/30 hover:bg-slate-900 cursor-pointer transition group">
+            <div class="flex items-center justify-between text-xs mb-1">
+              <span class="text-slate-400 font-semibold group-hover:text-purple-400 transition">Missing
+                Jargon-Free</span>
+              <span class="font-mono font-bold text-purple-400">{{ missingSimpleCount() }}</span>
+            </div>
+            <div class="text-[10px] text-slate-500">Need plain language copy</div>
+          </div>
+        </div>
+      </div>
+
+      <div class="mt-4 pt-4 border-t border-white/10 flex items-center justify-between text-xs text-slate-400">
+        <span>Average Health: <strong class="text-white">{{ avgHealthScore() }}% Completeness</strong></span>
+        <button type="button" (click)="drilldownFilter.emit('low-health')"
+          [adminTooltip]="'Filter table for areas below 70% completeness'"
+          class="inline-flex items-center gap-1 text-amber-400 hover:underline font-bold bg-transparent border-0 cursor-pointer">
+          <span>Fix Low-Health Areas</span>
+          <admin-icon name="arrow-right" [size]="12"></admin-icon>
+        </button>
+      </div>
+    </div>
+
+    <div class="p-6 rounded-2xl bg-slate-900/80 border border-white/10 shadow-lg flex flex-col justify-between">
+      <div>
+        <div class="flex items-center justify-between mb-3">
+          <div>
+            <h3 class="text-xs font-black uppercase tracking-widest text-slate-400">Lawyer Supply Deficit Watchlist</h3>
+            <p class="text-[11px] text-slate-500 mt-0.5">Live practice areas where citizens browse but advocate
+              representation is zero.</p>
+          </div>
+          <span class="text-xs font-bold px-2.5 py-1 rounded-full"
+            [ngClass]="zeroAdvocatePublishedAreas().length > 0 ? 'bg-rose-500/15 text-rose-400 border border-rose-500/25' : 'bg-emerald-500/15 text-emerald-400 border border-emerald-500/25'">
+            {{ zeroAdvocatePublishedAreas().length }} Deficits
+          </span>
+        </div>
+
+        @if (zeroAdvocatePublishedAreas().length > 0) {
+        <div class="space-y-2 mt-4 max-h-60 overflow-y-auto pr-1">
+          @for (area of zeroAdvocatePublishedAreas(); track area.id) {
+          <div
+            class="p-3 rounded-xl bg-slate-950/60 border border-white/5 flex items-center justify-between hover:border-rose-500/30 transition">
+            <div>
+              <div class="text-xs font-bold text-white flex items-center gap-1.5">
+                <span>{{ area.name }}</span>
+                <span class="text-[10px] px-2 py-0.5 rounded-full bg-slate-800 text-slate-400 border border-white/5">{{
+                  area.category }}</span>
+              </div>
+              <div class="text-[10px] text-rose-400 font-semibold mt-0.5">0 Verified Advocates Available</div>
+            </div>
+            <div class="flex items-center gap-1.5">
+              <button type="button" (click)="openPreviewArea.emit(area)" [attr.aria-label]="'Preview ' + area.name"
+                [adminTooltip]="'Open live preview for ' + area.name"
+                class="p-1.5 rounded-lg bg-slate-800 text-slate-400 hover:text-white border border-white/10 cursor-pointer">
+                <admin-icon name="eye" [size]="13"></admin-icon>
+              </button>
+              <button type="button" (click)="openEditArea.emit(area)" [attr.aria-label]="'Edit ' + area.name"
+                [adminTooltip]="'Edit taxonomy for ' + area.name"
+                class="p-1.5 rounded-lg bg-indigo-600/20 text-indigo-300 hover:bg-indigo-600/30 border border-indigo-500/30 cursor-pointer">
+                <admin-icon name="edit" [size]="13"></admin-icon>
+              </button>
+            </div>
+          </div>
+          }
+        </div>
+        } @else {
+        <div class="p-8 text-center text-slate-500 text-xs">
+          <admin-icon name="check-circle" [size]="32" cssClass="text-emerald-400 mb-2 mx-auto block"></admin-icon>
+          100% Advocate Coverage! All published practice areas have registered advocates.
+        </div>
+        }
+      </div>
+
+      <div class="mt-4 pt-4 border-t border-white/10 flex items-center justify-between text-xs text-slate-400">
+        <span>Platform Supply Health: <strong class="text-white">{{ analyticsTotalAreas() -
+            zeroAdvocatePublishedAreas().length }} / {{ analyticsTotalAreas() }} Covered</strong></span>
+        <button type="button" (click)="drilldownFilter.emit('zero-advocates')"
+          [adminTooltip]="'Manage zero-advocate deficits in Table view'"
+          class="inline-flex items-center gap-1 text-rose-400 hover:underline font-bold bg-transparent border-0 cursor-pointer">
+          <span>Manage Deficits</span>
+          <admin-icon name="arrow-right" [size]="12"></admin-icon>
+        </button>
+      </div>
+    </div>
+
+    <div class="p-6 rounded-2xl bg-slate-900/80 border border-white/10 shadow-lg flex flex-col justify-between">
+      <div>
+        <div class="flex items-center justify-between mb-2">
+          <div>
+            <h3 class="text-xs font-black uppercase tracking-widest text-slate-400">Unmatched Advocate Specializations
+            </h3>
+            <p class="text-[11px] text-slate-500 mt-0.5">Advocate profile tags not matched to taxonomy. Click '+' to map
+              as alias or create an area.</p>
+          </div>
+          <span
+            class="text-xs font-bold px-2 py-0.5 rounded-full bg-rose-500/15 text-rose-400 border border-rose-500/25">
+            {{ stats.unmatchedSpecializations.length || 0 }} unmatched
+          </span>
+        </div>
+
+        <div class="relative my-3">
+          <admin-icon name="search" [size]="13"
+            cssClass="absolute left-3 top-1/2 -translate-y-1/2 text-slate-500 pointer-events-none"></admin-icon>
+          <input type="text" [ngModel]="unmatchedSpecSearch()" (ngModelChange)="unmatchedSpecSearch.set($event)"
+            placeholder="Search unmatched specializations..." [adminTooltip]="'Filter unmatched lawyer specializations'"
+            tooltipPosition="top"
+            class="w-full pl-8 pr-8 py-1.5 bg-slate-950/70 border border-white/10 rounded-xl text-xs text-white placeholder-slate-500 outline-none focus:border-indigo-500 transition" />
+          @if (unmatchedSpecSearch()) {
+          <button type="button" (click)="unmatchedSpecSearch.set('')" aria-label="Clear specialization filter"
+            [adminTooltip]="'Clear search'" tooltipPosition="top"
+            class="absolute right-2.5 top-1/2 -translate-y-1/2 text-slate-400 hover:text-white bg-transparent border-0 p-0.5 cursor-pointer flex items-center">
+            <admin-icon name="x" [size]="12"></admin-icon>
+          </button>
+          }
+        </div>
+
+        @if (filteredUnmatchedSpecs().length > 0) {
+        <div class="flex flex-wrap gap-2 max-h-52 overflow-y-auto pr-1">
+          @for (spec of filteredUnmatchedSpecs(); track spec) {
+          <div class="flex items-center rounded-xl bg-slate-950 border border-rose-500/25 overflow-hidden group">
+            <span class="px-2.5 py-1 text-xs font-semibold text-rose-300">{{ spec }}</span>
+            <button type="button" (click)="promptMapAlias.emit(spec)" [attr.aria-label]="'Map ' + spec + ' as alias'"
+              [adminTooltip]="'Map \'' + spec + '\' as alias to existing area'"
+              class="px-2 py-1 bg-rose-500/15 hover:bg-rose-500/30 text-rose-300 border-0 border-l border-rose-500/20 cursor-pointer transition">
+              <admin-icon name="plus" [size]="11"></admin-icon>
+            </button>
+            <button type="button" (click)="createAreaFromSpec.emit(spec)" [attr.aria-label]="'Create area from ' + spec"
+              [adminTooltip]="'Create new practice area from \'' + spec + '\''"
+              class="px-2 py-1 bg-indigo-500/15 hover:bg-indigo-500/30 text-indigo-300 border-0 border-l border-white/10 cursor-pointer transition">
+              <admin-icon name="file-plus" [size]="11"></admin-icon>
+            </button>
+          </div>
+          }
+        </div>
+        } @else if (unmatchedSpecSearch()) {
+        <div class="p-6 text-center text-slate-500 text-xs">
+          No unmatched specializations match "{{ unmatchedSpecSearch() }}".
+        </div>
+        } @else {
+        <div class="p-8 text-center text-slate-500 text-xs">
+          <admin-icon name="check-circle" [size]="28" cssClass="text-emerald-400 mb-2 mx-auto block"></admin-icon>
+          100% matched! All lawyer specializations correspond to practice area taxonomy.
+        </div>
+        }
+      </div>
+
+      <div class="mt-4 pt-4 border-t border-white/10 flex items-center justify-between text-xs text-slate-400">
+        <span>Total Distinct: <strong class="text-white">{{ stats.lawyerSpecializationCount }}</strong></span>
+        <button type="button" (click)="backfillAliases.emit()"
+          [adminTooltip]="'Automatically associate unmatched lawyer specializations with practice area keywords'"
+          class="inline-flex items-center gap-1 text-indigo-400 hover:underline font-bold bg-transparent border-0 cursor-pointer">
+          <span>Run Bulk Alias Backfill</span>
+          <admin-icon name="arrow-right" [size]="12"></admin-icon>
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <!-- 3. Actionable Demand Gaps (Zero-Result Citizen Searches) -->
+  <div class="p-6 rounded-2xl bg-slate-900/80 border border-white/10 shadow-lg">
+    <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3 mb-4">
+      <div>
+        <div class="flex items-center gap-2">
+          <h3 class="text-xs font-black uppercase tracking-widest text-slate-400">Market Demand Gaps &bull;
+            Zero-Result Searches</h3>
+          @if (isDemandGapsLoading) {
+          <admin-skeleton width="84px" height="20px" borderRadius="9999px"></admin-skeleton>
+          } @else {
+          <span
+            class="text-xs font-bold px-2.5 py-0.5 rounded-full bg-amber-500/15 text-amber-400 border border-amber-500/25">
+            {{ demandGaps.length }} Gaps Logged
+          </span>
+          }
+        </div>
+        <p class="text-[11px] text-slate-500 mt-0.5">
+          Citizen queries with 0 search matches. Attach them as aliases, create new practice areas, or dismiss
+          irrelevant queries.
+        </p>
+      </div>
+
+      <div class="flex items-center gap-2">
+        <button type="button" (click)="exportDemandGapsReport()"
+          [disabled]="demandGaps.length === 0 && (stats.unmatchedSpecializations.length || 0) === 0"
+          [adminTooltip]="'Export demand gaps and unmatched specializations to CSV'"
+          class="px-3 py-1.5 rounded-xl bg-slate-800 hover:bg-slate-700 disabled:opacity-40 disabled:cursor-not-allowed text-slate-200 border border-white/10 text-xs font-bold flex items-center gap-1.5 cursor-pointer transition">
+          <admin-icon name="download" [size]="13"></admin-icon>
+          <span>Export Intelligence CSV</span>
+        </button>
+      </div>
+    </div>
+
+    @if (isDemandGapsLoading) {
+    <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3.5 mt-4" aria-busy="true">
+      @for (g of [1,2,3]; track g) {
+      <admin-skeleton width="100%" height="118px" borderRadius="12px"></admin-skeleton>
+      }
+    </div>
+    } @else if (demandGaps.length > 0) {
+    <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3.5 mt-4">
+      @for (gap of demandGaps; track gap._id || gap.query) {
+      <div
+        class="p-4 rounded-xl bg-slate-950/70 border border-white/10 flex flex-col justify-between hover:border-amber-500/30 transition group">
+        <div>
+          <div class="flex items-center justify-between gap-2">
+            <span class="text-xs font-mono font-black text-white group-hover:text-amber-300 transition truncate"
+              [adminTooltip]="'Searched query: ' + gap.query" tooltipPosition="top">"{{
+              gap.query }}"</span>
+            <div class="flex items-center gap-1.5 shrink-0">
+              <span [adminTooltip]="gap.count + ' zero-result citizen searches logged'" tooltipPosition="top"
+                class="px-2 py-0.5 rounded-full bg-amber-500/15 text-amber-400 border border-amber-500/25 text-[11px] font-mono font-bold cursor-default">
+                {{ gap.count }}x
+              </span>
+              <button type="button" (click)="dismissDemandGap.emit(gap)"
+                [attr.aria-label]="'Dismiss demand gap ' + gap.query" [adminTooltip]="'Dismiss irrelevant query'"
+                tooltipPosition="top"
+                class="p-1 rounded-lg text-slate-500 hover:text-rose-400 hover:bg-rose-500/10 border-0 bg-transparent cursor-pointer transition">
+                <admin-icon name="x" [size]="12"></admin-icon>
+              </button>
+            </div>
+          </div>
+          <div class="text-[10px] text-slate-500 mt-1.5 flex items-center gap-1">
+            <admin-icon name="clock" [size]="11"></admin-icon>
+            <span>Last Searched: {{ gap.lastSeen | date:'mediumDate' }}</span>
+          </div>
+        </div>
+
+        <div class="flex items-center gap-2 mt-3 pt-3 border-t border-white/5">
+          <button type="button" (click)="promptMapAlias.emit(gap.query)"
+            [adminTooltip]="'Attach \'' + gap.query + '\' as alias to an existing practice area'"
+            class="flex-1 py-1.5 px-2 rounded-lg bg-indigo-600/20 hover:bg-indigo-600/35 text-indigo-300 border border-indigo-500/30 text-[11px] font-bold flex items-center justify-center gap-1 cursor-pointer transition">
+            <admin-icon name="plus" [size]="12"></admin-icon>
+            <span>Map Alias</span>
+          </button>
+
+          <button type="button" (click)="createAreaFromGap.emit(gap.query)"
+            [adminTooltip]="'Create a brand new practice area for \'' + gap.query + '\''"
+            class="flex-1 py-1.5 px-2 rounded-lg bg-emerald-600/20 hover:bg-emerald-600/35 text-emerald-300 border border-emerald-500/30 text-[11px] font-bold flex items-center justify-center gap-1 cursor-pointer transition">
+            <admin-icon name="file-plus" [size]="12"></admin-icon>
+            <span>Create Area</span>
+          </button>
+        </div>
+      </div>
+      }
+    </div>
+    } @else {
+    <div class="p-10 text-center text-slate-500 text-xs">
+      <admin-icon name="check-circle" [size]="28" cssClass="text-emerald-400 mb-2 mx-auto block"></admin-icon>
+      Zero demand gaps logged! All citizen searches successfully matched existing practice areas and aliases.
+    </div>
+    }
+  </div>
+
+</div>
+}
+}

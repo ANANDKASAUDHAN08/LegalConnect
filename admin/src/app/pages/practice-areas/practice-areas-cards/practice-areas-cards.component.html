@@ -1,0 +1,307 @@
+<!-- ── Cards View Skeletons ── -->
+@if (isLoading) {
+<div class="grid grid-cols-1 gap-2.5" aria-busy="true" aria-label="Loading practice area cards">
+  @for (i of [1,2,3,4]; track i) {
+  <div class="glass-panel rounded-xl px-4 py-3 flex flex-col gap-2.5 accent-strip strip-indigo">
+    <div class="flex flex-wrap sm:flex-nowrap items-center justify-between gap-2 sm:gap-3 w-full pl-2">
+      <div class="flex items-center gap-2.5 min-w-0 flex-1 basis-full sm:basis-auto">
+        <admin-skeleton width="14px" height="16px" borderRadius="4px"></admin-skeleton>
+        <admin-skeleton width="32px" height="32px" borderRadius="8px"></admin-skeleton>
+        <div class="flex flex-wrap items-center gap-2 flex-1 min-w-0">
+          <admin-skeleton width="140px" height="14px" borderRadius="4px"></admin-skeleton>
+          <admin-skeleton width="82px" height="16px" borderRadius="6px"></admin-skeleton>
+          <admin-skeleton width="52px" height="16px" borderRadius="6px"></admin-skeleton>
+        </div>
+      </div>
+      <div class="flex items-center gap-1.5 sm:gap-2 shrink-0 ml-auto sm:ml-0">
+        <admin-skeleton width="56px" height="24px" borderRadius="8px"></admin-skeleton>
+        <admin-skeleton width="48px" height="24px" borderRadius="8px"></admin-skeleton>
+        <admin-skeleton width="70px" height="26px" borderRadius="8px"></admin-skeleton>
+        <admin-skeleton width="26px" height="26px" borderRadius="8px"></admin-skeleton>
+      </div>
+    </div>
+    <div class="pl-2">
+      <admin-skeleton width="82%" height="12px" borderRadius="4px"></admin-skeleton>
+    </div>
+    <div class="flex flex-col lg:flex-row lg:items-center justify-between gap-2 pt-0.5 pl-2">
+      <div
+        class="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-2 px-2.5 py-1.5 rounded-lg bg-slate-950/40 border border-white/5 flex-1">
+        @for (m of [1,2,3,4,5,6]; track m) {
+        <admin-skeleton width="100%" height="14px" borderRadius="4px"></admin-skeleton>
+        }
+      </div>
+      <div class="flex flex-wrap items-center gap-1.5">
+        @for (c of [1,2,3,4,5,6]; track c) {
+        <admin-skeleton width="62px" height="20px" borderRadius="6px"></admin-skeleton>
+        }
+      </div>
+    </div>
+  </div>
+  }
+</div>
+} @else if (areas.length > 0) {
+<div class="grid grid-cols-1 gap-2.5">
+  @for (area of areas; track area.id) {
+  <div
+    class="glass-panel glass-panel-hover rounded-xl px-4 py-3 flex flex-col gap-2 group relative overflow-hidden accent-strip"
+    [ngClass]="'strip-' + (area.accent || 'blue')" [attr.draggable]="canReorder"
+    (dragstart)="dragStartRow.emit({ event: $event, index: $index })" (dragover)="dragOverRow.emit($event)"
+    (drop)="dropRow.emit({ event: $event, index: $index })">
+
+    <!-- Top Row (Wraps cleanly on < 640px mobile) -->
+    <div class="flex flex-wrap sm:flex-nowrap items-center justify-between gap-2 sm:gap-3 w-full pl-2">
+      <!-- Left: Drag Handle + Icon + Title + Category + Status Badges -->
+      <div class="flex items-center gap-2.5 min-w-0 flex-1 basis-full sm:basis-auto">
+        <span class="drag-handle p-0.5 text-slate-500 hover:text-slate-300 shrink-0" [class.opacity-25]="!canReorder"
+          [class.cursor-not-allowed]="!canReorder"
+          [adminTooltip]="canReorder ? 'Drag to reorder priority rank' : 'Clear filters and sort by Priority (Asc) to reorder'"
+          tooltipPosition="top">
+          <admin-icon name="grip-vertical" [size]="14"></admin-icon>
+        </span>
+
+        <div role="button" tabindex="0"
+          class="w-8 h-8 rounded-lg flex items-center justify-center shrink-0 shadow-sm cursor-pointer"
+          (click)="previewRequested.emit(area)" (keydown.enter)="previewRequested.emit(area)"
+          (keydown.space)="$event.preventDefault(); previewRequested.emit(area)"
+          [adminTooltip]="'View live preview for ' + area.name"
+          [ngClass]="getAccentClasses(area.accent).bg + ' ' + getAccentClasses(area.accent).text">
+          <admin-icon [name]="asIconName(area.icon)" [size]="16"></admin-icon>
+        </div>
+
+        <div class="flex items-center gap-2 flex-wrap min-w-0">
+          <span role="button" tabindex="0"
+            class="text-xs sm:text-sm font-bold text-white group-hover:text-indigo-400 transition truncate cursor-pointer"
+            (click)="previewRequested.emit(area)" (keydown.enter)="previewRequested.emit(area)"
+            (keydown.space)="$event.preventDefault(); previewRequested.emit(area)"
+            [adminTooltip]="'Click to view details for ' + area.name" [innerHTML]="area.name | highlight:search">
+          </span>
+          @if (area.name_hi) {
+          <span class="text-[11px] text-slate-400 font-medium font-sans">({{ area.name_hi }})</span>
+          }
+          <span class="text-[9px] text-slate-500 font-mono" [adminTooltip]="'Practice Area ID: ' + area.id">#{{
+            area.id }}</span>
+          <span
+            class="px-2 py-0.5 rounded-md text-[9px] font-bold bg-slate-800 text-indigo-400 border border-indigo-500/20"
+            [adminTooltip]="'Discipline: ' + area.category" [innerHTML]="area.category | highlight:search">
+          </span>
+          @if (area.updatedAt) {
+          <span class="text-[10px] text-slate-500 hidden xl:inline">&bull;</span>
+          <span class="text-[10px] text-slate-500 hidden xl:inline" [adminTooltip]="area.updatedAt | date:'medium'">
+            {{ area.updatedAt | relativeTime }}
+          </span>
+          }
+          @if (area.isFeatured) {
+          <span [adminTooltip]="'Curated featured specialization on user portal'"
+            class="px-1.5 py-0.5 rounded text-[8px] font-bold bg-purple-500/15 text-purple-400 border border-purple-500/25 flex items-center gap-1 cursor-default">
+            <admin-icon name="sparkles" [size]="9"></admin-icon> Featured
+          </span>
+          }
+          @if (area.popular) {
+          <span [adminTooltip]="'Popular high-demand specialization'"
+            class="px-1.5 py-0.5 rounded text-[8px] font-bold bg-amber-500/15 text-amber-400 border border-amber-500/25 flex items-center gap-1 cursor-default">
+            <admin-icon name="star" [size]="9"></admin-icon> Popular
+          </span>
+          }
+          @if (!area.isPublished) {
+          <span [adminTooltip]="'Draft mode (hidden from public directory)'"
+            class="px-1.5 py-0.5 rounded text-[8px] font-bold bg-slate-800 text-slate-400 border border-white/10 cursor-default">
+            Draft
+          </span>
+          } @else {
+          <span [adminTooltip]="'Published live in citizen directory'"
+            class="px-1.5 py-0.5 rounded text-[8px] font-bold bg-emerald-500/15 text-emerald-400 border border-emerald-500/25 cursor-default">
+            Active
+          </span>
+          }
+          @if (area.isSensitive) {
+          <span [adminTooltip]="'Discreet Mode active on frontend'"
+            class="px-1.5 py-0.5 rounded text-[8px] font-bold bg-rose-500/15 text-rose-400 border border-rose-500/25 flex items-center gap-1 cursor-default">
+            <admin-icon name="shield" [size]="9"></admin-icon> Discreet
+          </span>
+          }
+        </div>
+      </div>
+
+      <!-- Right: Health Ring + Stepper + Preview + Actions -->
+      <div class="flex items-center gap-2 shrink-0 ml-auto sm:ml-0">
+        <div [adminTooltip]="getHealthTooltip(area)" tooltipPosition="top"
+          class="flex items-center gap-1.5 px-2 py-0.5 rounded-lg text-[10px] font-bold border cursor-help"
+          [ngClass]="getHealthClasses(area.health?.color || 'rose')">
+          <span class="health-ring-css" [style.background]="getHealthRingStyle(area)"></span>
+          <span>{{ area.health?.score ?? 0 }}%</span>
+        </div>
+
+        <div class="flex items-center gap-0.5 px-1.5 py-0.5 rounded-lg bg-slate-950/70 border border-white/10">
+          <button type="button" (click)="priorityMoved.emit({ area, direction: 'up' })" [disabled]="!canReorder"
+            aria-label="Move priority up"
+            [adminTooltip]="canReorder ? 'Move up in priority' : 'Clear filters and sort by Priority (Asc) to reorder'"
+            class="text-slate-400 hover:text-white disabled:opacity-30 disabled:cursor-not-allowed p-0.5 bg-transparent border-0 cursor-pointer">
+            <admin-icon name="chevron-up" [size]="10"></admin-icon>
+          </button>
+          <span class="text-[10px] font-mono font-bold px-0.5 cursor-default"
+            [class.text-sky-300]="(area.sortOrder || 0) > 0" [class.text-slate-500]="(area.sortOrder || 0) === 0"
+            [adminTooltip]="orderTooltip(area)">
+            {{ (area.sortOrder || 0) > 0 ? '#' + area.sortOrder : '—' }}
+          </span>
+          <button type="button" (click)="priorityMoved.emit({ area, direction: 'down' })" [disabled]="!canReorder"
+            aria-label="Move priority down"
+            [adminTooltip]="canReorder ? 'Move down in priority' : 'Clear filters and sort by Priority (Asc) to reorder'"
+            class="text-slate-400 hover:text-white disabled:opacity-30 disabled:cursor-not-allowed p-0.5 bg-transparent border-0 cursor-pointer">
+            <admin-icon name="chevron-down" [size]="10"></admin-icon>
+          </button>
+        </div>
+
+        <button type="button" (click)="previewRequested.emit(area)" [adminTooltip]="'Live Preview Drawer'"
+          tooltipPosition="top"
+          class="px-2.5 py-1 rounded-lg bg-indigo-600/15 hover:bg-indigo-600 text-indigo-300 hover:text-white border border-indigo-500/25 text-[11px] font-bold transition cursor-pointer flex items-center gap-1.5">
+          <admin-icon name="eye" [size]="12"></admin-icon>
+          <span>Preview</span>
+        </button>
+
+        <button type="button" (click)="actionMenuToggled.emit({ area, target: $event.currentTarget, event: $event })"
+          [attr.aria-label]="'Actions for ' + area.name" [adminTooltip]="'Actions for ' + area.name"
+          tooltipPosition="left"
+          class="action-menu-btn p-1.5 rounded-lg text-slate-400 hover:text-white hover:bg-slate-800 transition-colors border-0 bg-transparent cursor-pointer flex items-center justify-center">
+          <admin-icon name="more-vertical" [size]="16"></admin-icon>
+        </button>
+      </div>
+    </div>
+
+    <!-- Middle: Description -->
+    @if (area.description || area.tagline) {
+    <p class="text-xs text-slate-400 line-clamp-1 leading-normal pl-2">
+      @if (area.tagline) {
+      <span class="font-medium text-slate-300 italic mr-1">"{{ area.tagline }}"</span>
+      }
+      {{ area.description }}
+    </p>
+    }
+
+    <!-- Bottom Row: Market Metrics & Dimension Chips -->
+    <div class="flex flex-col lg:flex-row lg:items-center justify-between gap-2 pt-0.5 pl-2">
+      <div
+        class="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-2 px-2.5 py-1 rounded-lg bg-slate-950/40 border border-white/5 text-xs">
+        <div class="flex items-center gap-1 cursor-default"
+          [adminTooltip]="(area.advocateCount || 0) + ' active advocates (' + (area.verifiedCount || 0) + ' verified)'">
+          <span class="text-[9px] font-bold uppercase tracking-wider text-slate-500">Advocates:</span>
+          <span class="font-extrabold text-white text-xs">{{ area.advocateCount || 0 }}</span>
+          @if (area.verifiedCount) {
+          <span class="text-[9px] text-emerald-400 font-semibold">({{ area.verifiedCount }}v)</span>
+          }
+        </div>
+
+        <div class="flex items-center gap-1 cursor-default"
+          [adminTooltip]="area.avgRating ? (area.avgRating | number:'1.1-1') + ' / 5.0 avg client rating' : 'No ratings recorded yet'">
+          <span class="text-[9px] font-bold uppercase tracking-wider text-slate-500">Rating:</span>
+          <span class="font-extrabold text-amber-400 text-xs flex items-center gap-0.5">
+            <admin-icon name="star" [size]="10"></admin-icon>
+            {{ area.avgRating ? (area.avgRating | number:'1.1-1') : '—' }}
+          </span>
+        </div>
+
+        <div class="flex items-center gap-1 cursor-default"
+          [adminTooltip]="area.avgExperience ? area.avgExperience + ' years avg practice experience' : 'Experience data pending'">
+          <span class="text-[9px] font-bold uppercase tracking-wider text-slate-500">Exp:</span>
+          <span class="font-extrabold text-cyan-400 text-xs">{{ area.avgExperience ? area.avgExperience + 'y' : '—'
+            }}</span>
+        </div>
+
+        <div class="flex items-center gap-1 truncate cursor-default"
+          [adminTooltip]="(area.feeRange && area.feeRange.median > 0) ? 'Median consultation fee: ₹' + (area.feeRange.median | number) : 'No advocate fee data recorded yet'">
+          <span class="text-[9px] font-bold uppercase tracking-wider text-slate-500">Fee:</span>
+          <span class="font-extrabold text-xs truncate"
+            [ngClass]="(area.feeRange && area.feeRange.median > 0) ? 'text-emerald-400' : 'text-slate-500'">
+            @if (area.feeRange && area.feeRange.median > 0) {
+            ₹{{ area.feeRange.median | number }} <span class="text-[9px] text-slate-500 font-normal">med.</span>
+            } @else {
+            —
+            }
+          </span>
+        </div>
+
+        <div class="flex items-center gap-1 cursor-default"
+          [adminTooltip]="(area.availableCount || 0) + ' advocates currently online and available for booking'">
+          <span class="w-1.5 h-1.5 rounded-full bg-emerald-400 animate-pulse"></span>
+          <span class="font-extrabold text-white text-xs">{{ area.availableCount || 0 }}</span>
+          <span class="text-[9px] text-slate-400">online</span>
+        </div>
+
+        <div class="flex items-center gap-2">
+          <span class="font-extrabold text-purple-400 text-xs flex items-center gap-0.5 cursor-default"
+            [adminTooltip]="(area.alertSubscriptionsCount || 0) + ' client alert subscriptions'">
+            <admin-icon name="bell" [size]="10"></admin-icon> {{ area.alertSubscriptionsCount || 0 }}
+          </span>
+          <span class="text-slate-400 text-xs flex items-center gap-0.5 cursor-default"
+            [adminTooltip]="(area.viewCount || 0) + ' total client catalog views'">
+            <admin-icon name="eye" [size]="10"></admin-icon> {{ area.viewCount || 0 }}
+          </span>
+          <span class="text-sky-400 text-xs flex items-center gap-0.5 cursor-default"
+            [adminTooltip]="(area.ctaCount || 0) + ' client CTA clicks'">
+            <admin-icon name="external-link" [size]="10"></admin-icon> {{ area.ctaCount || 0 }}
+          </span>
+        </div>
+      </div>
+
+      <div class="flex flex-wrap items-center gap-1.5">
+        <span
+          class="px-2 py-0.5 rounded-md bg-slate-800/80 text-[10px] font-medium text-slate-300 border border-white/5 cursor-default"
+          [adminTooltip]="(area.subfields || []).length + ' subfields & legal topics'">
+          {{ (area.subfields || []).length }} Subfields
+        </span>
+        <span
+          class="px-2 py-0.5 rounded-md bg-slate-800/80 text-[10px] font-medium text-slate-300 border border-white/5 flex items-center gap-1 cursor-default"
+          [adminTooltip]="(area.relevantActs || []).length + ' linked Bare Acts & statutes'">
+          <admin-icon name="book-open" [size]="10" cssClass="text-blue-400"></admin-icon>
+          {{ (area.relevantActs || []).length }} Acts
+        </span>
+        <span
+          class="px-2 py-0.5 rounded-md bg-slate-800/80 text-[10px] font-medium text-purple-300 border border-purple-500/20 flex items-center gap-1 cursor-default"
+          [adminTooltip]="(area.landmarkCount || 0) + ' landmark judgments & citations'">
+          <admin-icon name="award" [size]="10" cssClass="text-purple-400"></admin-icon>
+          {{ area.landmarkCount || 0 }} Cases
+        </span>
+        <span
+          class="px-2 py-0.5 rounded-md bg-slate-800/80 text-[10px] font-medium text-slate-300 border border-white/5 flex items-center gap-1 cursor-default"
+          [adminTooltip]="(area.faqs || []).length + ' consumer Q&As'">
+          <admin-icon name="help-circle" [size]="10" cssClass="text-amber-400"></admin-icon>
+          {{ (area.faqs || []).length }} FAQs
+        </span>
+        <span
+          class="px-2 py-0.5 rounded-md bg-slate-800/80 text-[10px] font-medium text-slate-300 border border-white/5 flex items-center gap-1 cursor-default"
+          [adminTooltip]="(area.forumJourney || []).length + ' procedural forum journey stages'">
+          <admin-icon name="compass" [size]="10" cssClass="text-purple-400"></admin-icon>
+          {{ (area.forumJourney || []).length }} Stages
+        </span>
+        @if (area.documentsChecklist && area.documentsChecklist.length > 0) {
+        <span
+          class="px-2 py-0.5 rounded-md bg-slate-800/80 text-[10px] font-medium text-emerald-400 border border-emerald-500/20 flex items-center gap-1 cursor-default"
+          [adminTooltip]="area.documentsChecklist.length + ' required checklist documents'">
+          <admin-icon name="check-square" [size]="10"></admin-icon>
+          {{ area.documentsChecklist.length }} Docs
+        </span>
+        }
+        @if (area.simpleDescription) {
+        <span
+          class="px-2 py-0.5 rounded-md bg-cyan-500/10 text-[10px] font-bold text-cyan-400 border border-cyan-500/20 cursor-default"
+          [adminTooltip]="'Plain English / simple Hindi consumer explanation configured'">
+          Jargon-Free
+        </span>
+        }
+        <span
+          class="px-2 py-0.5 rounded-md bg-slate-800/80 text-[10px] font-medium text-slate-400 border border-white/5 ml-auto cursor-default"
+          [adminTooltip]="(area.aliases || []).length + ' search keyword aliases'">
+          {{ (area.aliases || []).length }} aliases
+        </span>
+      </div>
+    </div>
+
+  </div>
+  }
+</div>
+
+@if (total > 0) {
+<admin-pagination [page]="page" [limit]="limit" [defaultLimit]="50" [total]="total" [pages]="totalPages"
+  [standalone]="true" (pageChange)="pageChange.emit($event)" (limitChange)="limitChange.emit($event)">
+</admin-pagination>
+}
+}

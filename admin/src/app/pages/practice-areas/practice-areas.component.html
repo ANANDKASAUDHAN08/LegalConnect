@@ -1,0 +1,739 @@
+<div class="w-full flex flex-col">
+
+  <!-- ═══ Hero Header Banner ═══ -->
+  <div
+    class="hero-header w-full px-4 sm:px-6 md:px-10 py-5 shadow-2xl flex flex-col xl:flex-row xl:items-center justify-between gap-6 group">
+
+    <div class="ambient-blob blob-indigo"></div>
+    <div class="ambient-blob blob-purple"></div>
+    <div class="ambient-blob blob-emerald"></div>
+
+    <!-- Header Text & Taxonomy Context -->
+    <div class="relative z-10 flex flex-col gap-1.5 max-w-2xl">
+      <div
+        class="inline-flex items-center gap-2.5 px-3.5 py-1.5 rounded-full bg-indigo-500/10 text-indigo-300 text-xs font-semibold w-fit backdrop-blur-md transition-all duration-300 hover:bg-indigo-500/20">
+        <span class="relative flex h-2 w-2">
+          <span class="animate-ping absolute inline-flex h-full w-full rounded-full bg-indigo-400 opacity-75"></span>
+          <span class="relative inline-flex rounded-full h-2 w-2 bg-indigo-400"></span>
+        </span>
+        <admin-icon name="scale" [size]="14" cssClass="text-indigo-400"></admin-icon>
+        <span class="tracking-wide text-[11px] uppercase font-bold text-indigo-300/90">Taxonomy &amp; Specialization
+          Intelligence</span>
+      </div>
+
+      <h1 class="text-2xl sm:text-3xl md:text-4xl font-black text-gradient-hero tracking-tight leading-tight">
+        Practice Areas Management
+      </h1>
+
+      <p class="text-xs md:text-sm text-slate-400 leading-relaxed font-normal">
+        Central command center for practice area taxonomy, live advocate aggregation metrics,
+        Bare Act linkages, jargon-free consumer copy, procedural stages, and demand gap intelligence.
+      </p>
+    </div>
+
+    <!-- Metric Cards & Toolbar Actions -->
+    <div class="relative z-10 flex flex-wrap items-center gap-3 xl:justify-end">
+      <div class="flex flex-wrap items-center gap-3">
+        <div class="metric-card" [adminTooltip]="'Total practice areas registered in the catalog'"
+          tooltipPosition="top">
+          <div class="metric-icon-box bg-indigo-500/10 text-indigo-400 shadow-sm shadow-indigo-500/10">
+            <admin-icon name="scale" [size]="18"></admin-icon>
+          </div>
+          <div class="flex flex-col">
+            <span class="text-slate-400 text-[10px] uppercase font-bold tracking-widest">Total Areas</span>
+            @if (store.isLoading() && store.isAnalyticsLoading() && store.areas().length === 0 && !store.analytics()) {
+            <admin-skeleton width="36px" height="20px" borderRadius="6px"></admin-skeleton>
+            } @else {
+            <span class="text-lg font-black text-white tracking-tight">{{ store.totalAreasCount() }}</span>
+            }
+          </div>
+        </div>
+
+        <div class="metric-card" [adminTooltip]="'Total verified advocates matched across all practice areas'"
+          tooltipPosition="top">
+          <div class="metric-icon-box bg-emerald-500/10 text-emerald-400 shadow-sm shadow-emerald-500/10">
+            <admin-icon name="users" [size]="18"></admin-icon>
+          </div>
+          <div class="flex flex-col">
+            <span class="text-slate-400 text-[10px] uppercase font-bold tracking-widest">Advocates</span>
+            @if (store.isLoading() && store.isAnalyticsLoading() && store.areas().length === 0 && !store.analytics()) {
+            <admin-skeleton width="36px" height="20px" borderRadius="6px"></admin-skeleton>
+            } @else {
+            <span class="text-lg font-black text-emerald-400 tracking-tight">{{ store.totalAdvocatesCount() }}</span>
+            }
+          </div>
+        </div>
+
+        <div class="metric-card" [adminTooltip]="'Average bilingual, statutory, and procedural completeness score'"
+          tooltipPosition="top">
+          <div class="metric-icon-box bg-amber-500/10 text-amber-400 shadow-sm shadow-amber-500/10">
+            <admin-icon name="award" [size]="18"></admin-icon>
+          </div>
+          <div class="flex flex-col">
+            <span class="text-slate-400 text-[10px] uppercase font-bold tracking-widest">Avg Health</span>
+            @if (store.isLoading() && store.isAnalyticsLoading() && store.areas().length === 0 && !store.analytics()) {
+            <admin-skeleton width="44px" height="20px" borderRadius="6px"></admin-skeleton>
+            } @else {
+            <span class="text-lg font-black text-amber-400 tracking-tight">{{ store.avgHealthScore() }}%</span>
+            }
+          </div>
+        </div>
+      </div>
+
+      <!-- View Switcher & Action Controls -->
+      <div class="flex items-center gap-2 shrink-0 flex-wrap">
+        <div
+          class="flex items-center bg-slate-950/70 p-1 rounded-xl border border-slate-800/80 text-xs shadow-inner shrink-0">
+          <button type="button" (click)="store.switchView('cards')"
+            [ngClass]="store.activeTab() === 'list' && store.viewMode() === 'cards' ? 'bg-indigo-600 text-white shadow-md' : 'text-slate-400 hover:text-slate-200'"
+            class="px-3 py-1.5 rounded-lg text-xs font-semibold transition-all duration-200 cursor-pointer flex items-center gap-1.5 shrink-0"
+            [adminTooltip]="'Grid Cards View'" tooltipPosition="top">
+            <admin-icon name="grid" [size]="13"></admin-icon>
+            <span>Cards</span>
+          </button>
+          <button type="button" (click)="store.switchView('table')"
+            [ngClass]="store.activeTab() === 'list' && store.viewMode() === 'table' ? 'bg-indigo-600 text-white shadow-md' : 'text-slate-400 hover:text-slate-200'"
+            class="px-3 py-1.5 rounded-lg text-xs font-semibold transition-all duration-200 cursor-pointer flex items-center gap-1.5 shrink-0"
+            [adminTooltip]="'Dense Table View'" tooltipPosition="top">
+            <admin-icon name="table" [size]="13"></admin-icon>
+            <span>Table</span>
+          </button>
+          <button type="button" (click)="store.switchView('analytics')"
+            [ngClass]="store.activeTab() === 'analytics' ? 'bg-indigo-600 text-white shadow-md' : 'text-slate-400 hover:text-slate-200'"
+            class="px-3 py-1.5 rounded-lg text-xs font-semibold transition-all duration-200 cursor-pointer flex items-center gap-1.5 shrink-0"
+            [adminTooltip]="'Analytics & Demand Intelligence'" tooltipPosition="top">
+            <admin-icon name="chart-bar" [size]="13"></admin-icon>
+            <span>Analytics</span>
+          </button>
+        </div>
+
+        <button type="button"
+          class="flex items-center gap-1.5 px-3.5 py-2 text-xs font-bold rounded-xl bg-gradient-to-r from-indigo-500 via-indigo-600 to-purple-600 hover:from-indigo-400 hover:to-purple-500 text-white shadow-lg shadow-indigo-500/20 transition-all duration-200 hover:-translate-y-0.5 active:translate-y-0 active:scale-95 cursor-pointer border-0 shrink-0"
+          (click)="store.openExportModal()" [adminTooltip]="'Export Practice Areas catalog (CSV, Excel, JSON)'"
+          tooltipPosition="top">
+          <admin-icon name="download" [size]="14" [strokeWidth]="2.5"></admin-icon>
+          <span>Export</span>
+        </button>
+
+        <button type="button"
+          class="flex items-center gap-1.5 px-3 py-2 text-xs font-semibold rounded-xl bg-slate-900/80 hover:bg-slate-800 text-slate-300 hover:text-white border border-white/10 shadow-sm transition-all duration-200 hover:-translate-y-0.5 active:translate-y-0 active:scale-95 cursor-pointer shrink-0"
+          (click)="store.refreshCatalog()" [disabled]="store.isRefreshing()"
+          [adminTooltip]="'Refresh practice areas data'" tooltipPosition="top">
+          <admin-icon name="refresh" [size]="13" [strokeWidth]="2.2"
+            [cssClass]="store.isLoading() || store.isRefreshing() ? 'animate-spin' : ''"></admin-icon>
+          <span>Refresh</span>
+        </button>
+
+        <div class="flex items-center bg-slate-950/80 p-1 rounded-xl border border-slate-800/90 shadow-inner shrink-0">
+          <button type="button" (click)="store.openCreate()" [adminTooltip]="'Create a new practice area taxonomy'"
+            tooltipPosition="top"
+            class="flex items-center gap-1.5 px-3.5 py-1.5 text-xs font-bold rounded-lg bg-indigo-600 hover:bg-indigo-500 text-white shadow-md shadow-indigo-600/30 transition-all duration-200 hover:scale-[1.02] active:scale-95 cursor-pointer border-0 shrink-0">
+            <admin-icon name="plus" [size]="14" [strokeWidth]="2.5"></admin-icon>
+            <span>New Area</span>
+          </button>
+
+          <div class="h-4 w-[1px] bg-white/10 mx-1 shrink-0"></div>
+
+          <button type="button" (click)="store.openImportModal()" aria-label="Import Catalog JSON"
+            [adminTooltip]="'Import Catalog (JSON)'" tooltipPosition="top"
+            class="py-1.5 px-2 rounded-lg text-slate-400 hover:text-white hover:bg-white/5 transition-all duration-200 cursor-pointer border-0 bg-transparent flex items-center justify-center shrink-0">
+            <admin-icon name="upload" [size]="14"></admin-icon>
+          </button>
+
+          <button type="button" (click)="store.backfillAliases()" [disabled]="store.isBackfilling()"
+            aria-label="Auto-fill default keyword aliases" [adminTooltip]="'Auto-fill default keyword aliases'"
+            tooltipPosition="top"
+            class="py-1.5 px-2 rounded-lg text-amber-400 hover:text-amber-300 hover:bg-amber-500/10 disabled:opacity-50 disabled:cursor-not-allowed transition-all duration-200 cursor-pointer border-0 bg-transparent flex items-center justify-center shrink-0">
+            <admin-icon name="zap" [size]="14" [cssClass]="store.isBackfilling() ? 'animate-pulse' : ''"></admin-icon>
+          </button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- ═══ Main Body Container ═══ -->
+  <div class="px-4 sm:px-6 lg:px-8 py-4 w-full flex flex-col gap-4">
+
+    <!-- ══════════════════ LIST TAB ══════════════════ -->
+    @if (store.activeTab() === 'list') {
+
+    <!-- ── Interactive KPI Lens Ribbon ── -->
+    @if (store.isLoading() && store.areas().length === 0) {
+    <div class="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-2.5" aria-busy="true"
+      aria-label="Loading practice area KPI filters">
+      @for (i of [1,2,3,4,5,6]; track i) {
+      <div class="flex items-center gap-3 px-3.5 py-2.5 rounded-xl bg-slate-900/40 border border-slate-800/80">
+        <admin-skeleton width="32px" height="32px" borderRadius="8px"></admin-skeleton>
+        <div class="flex items-center gap-2 flex-1">
+          <admin-skeleton width="24px" height="18px" borderRadius="4px"></admin-skeleton>
+          <admin-skeleton width="64px" height="12px" borderRadius="4px"></admin-skeleton>
+        </div>
+      </div>
+      }
+    </div>
+    } @else {
+    <div class="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-2.5">
+      <div role="button" tabindex="0"
+        class="metric-pill flex items-center gap-3 px-3.5 py-2.5 rounded-xl transition-all cursor-pointer select-none bg-slate-900/40 border border-slate-800/80 hover:border-indigo-500/40"
+        (click)="applyPreset('all')" (keydown.enter)="applyPreset('all')"
+        (keydown.space)="$event.preventDefault(); applyPreset('all')"
+        [class.active-pill]="store.activePreset() === 'all' && !store.isFilterActive()"
+        [adminTooltip]="'View entire catalog of practice areas'" tooltipPosition="top">
+        <div
+          class="w-8 h-8 rounded-lg bg-indigo-500/10 text-indigo-400 flex items-center justify-center font-bold shrink-0">
+          <admin-icon name="layers" [size]="16"></admin-icon>
+        </div>
+        <div class="flex flex-col min-w-0">
+          <div class="flex items-center gap-1.5">
+            <span class="text-base font-extrabold text-indigo-300">{{ store.totalAreasCount() }}</span>
+            <span class="text-[11px] text-slate-400 font-medium truncate">All Catalog</span>
+          </div>
+        </div>
+      </div>
+
+      <div role="button" tabindex="0"
+        class="metric-pill flex items-center gap-3 px-3.5 py-2.5 rounded-xl transition-all cursor-pointer select-none bg-slate-900/40 border border-slate-800/80 hover:border-emerald-500/40"
+        (click)="applyPreset('published')" (keydown.enter)="applyPreset('published')"
+        (keydown.space)="$event.preventDefault(); applyPreset('published')"
+        [class.active-pill]="store.activePreset() === 'published'"
+        [adminTooltip]="'Filter live published specializations'" tooltipPosition="top">
+        <div
+          class="w-8 h-8 rounded-lg bg-emerald-500/10 text-emerald-400 flex items-center justify-center font-bold shrink-0">
+          <admin-icon name="check-circle" [size]="16"></admin-icon>
+        </div>
+        <div class="flex flex-col min-w-0">
+          <div class="flex items-center gap-1.5">
+            <span class="text-base font-extrabold text-emerald-300">{{ store.publishedCount() }}</span>
+            <span class="text-[11px] text-slate-400 font-medium truncate">Published</span>
+          </div>
+        </div>
+      </div>
+
+      <div role="button" tabindex="0"
+        class="metric-pill flex items-center gap-3 px-3.5 py-2.5 rounded-xl transition-all cursor-pointer select-none bg-slate-900/40 border border-slate-800/80 hover:border-amber-500/40"
+        (click)="applyPreset('popular')" (keydown.enter)="applyPreset('popular')"
+        (keydown.space)="$event.preventDefault(); applyPreset('popular')"
+        [class.active-pill]="store.activePreset() === 'popular'"
+        [adminTooltip]="'Filter trending & popular specializations'" tooltipPosition="top">
+        <div
+          class="w-8 h-8 rounded-lg bg-amber-500/10 text-amber-400 flex items-center justify-center font-bold shrink-0">
+          <admin-icon name="star" [size]="16" fill="currentColor"></admin-icon>
+        </div>
+        <div class="flex flex-col min-w-0">
+          <div class="flex items-center gap-1.5">
+            <span class="text-base font-extrabold text-amber-300">{{ store.popularCount() }}</span>
+            <span class="text-[11px] text-slate-400 font-medium truncate">Popular</span>
+          </div>
+        </div>
+      </div>
+
+      <div role="button" tabindex="0"
+        class="metric-pill flex items-center gap-3 px-3.5 py-2.5 rounded-xl transition-all cursor-pointer select-none bg-slate-900/40 border border-slate-800/80 hover:border-purple-500/40"
+        (click)="applyPreset('featured')" (keydown.enter)="applyPreset('featured')"
+        (keydown.space)="$event.preventDefault(); applyPreset('featured')"
+        [class.active-pill]="store.activePreset() === 'featured'"
+        [adminTooltip]="'Filter curated featured specializations'" tooltipPosition="top">
+        <div
+          class="w-8 h-8 rounded-lg bg-purple-500/10 text-purple-400 flex items-center justify-center font-bold shrink-0">
+          <admin-icon name="sparkles" [size]="16"></admin-icon>
+        </div>
+        <div class="flex flex-col min-w-0">
+          <div class="flex items-center gap-1.5">
+            <span class="text-base font-extrabold text-purple-300">{{ store.featuredCount() }}</span>
+            <span class="text-[11px] text-slate-400 font-medium truncate">Featured</span>
+          </div>
+        </div>
+      </div>
+
+      <div role="button" tabindex="0"
+        class="metric-pill flex items-center gap-3 px-3.5 py-2.5 rounded-xl transition-all cursor-pointer select-none bg-slate-900/40 border border-slate-800/80 hover:border-rose-500/40"
+        (click)="applyPreset('sensitive')" (keydown.enter)="applyPreset('sensitive')"
+        (keydown.space)="$event.preventDefault(); applyPreset('sensitive')"
+        [class.active-pill]="store.activePreset() === 'sensitive'"
+        [adminTooltip]="'Filter sensitive areas with Discreet Mode protection enabled'" tooltipPosition="top">
+        <div
+          class="w-8 h-8 rounded-lg bg-rose-500/10 text-rose-400 flex items-center justify-center font-bold shrink-0">
+          <admin-icon name="shield" [size]="16"></admin-icon>
+        </div>
+        <div class="flex flex-col min-w-0">
+          <div class="flex items-center gap-1.5">
+            <span class="text-base font-extrabold text-rose-300">{{ store.sensitiveAreasCount() }}</span>
+            <span class="text-[11px] text-slate-400 font-medium truncate">Discreet</span>
+          </div>
+        </div>
+      </div>
+
+      <div role="button" tabindex="0"
+        class="metric-pill flex items-center gap-3 px-3.5 py-2.5 rounded-xl transition-all cursor-pointer select-none bg-slate-900/40 border border-slate-800/80 hover:border-red-500/40"
+        (click)="applyPreset('zero-lawyers')" (keydown.enter)="applyPreset('zero-lawyers')"
+        (keydown.space)="$event.preventDefault(); applyPreset('zero-lawyers')"
+        [class.active-pill]="store.activePreset() === 'zero-lawyers'"
+        [adminTooltip]="'High priority demand gaps: practice areas with zero active advocates'" tooltipPosition="top">
+        <div class="w-8 h-8 rounded-lg bg-red-500/10 text-red-400 flex items-center justify-center font-bold shrink-0">
+          <admin-icon name="users" [size]="16"></admin-icon>
+        </div>
+        <div class="flex flex-col min-w-0">
+          <div class="flex items-center gap-1.5">
+            <span class="text-base font-extrabold text-red-300">{{ store.zeroAdvocatesCount() }}</span>
+            <span class="text-[11px] text-slate-400 font-medium truncate">Zero Lawyers</span>
+          </div>
+        </div>
+      </div>
+    </div>
+    }
+
+    <!-- ── Sticky Filter & Bulk Command Bar ── -->
+    <div
+      class="glass-card page-filters p-3 rounded-xl border border-white/10 bg-slate-900/90 backdrop-blur-xl flex flex-col gap-2.5 sticky top-0 z-30 shadow-xl overflow-visible">
+      <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 w-full overflow-visible min-w-0">
+
+        <admin-search-input class="block flex-1 min-w-0 sm:max-w-md lg:max-w-lg" [value]="store.search()"
+          placeholder="Search name, acts, subfields, aliases..." minWidth="0px" maxWidth="100%"
+          tooltip="Search catalog (Press '/' to focus)" (searchChange)="store.onSearchChange($event)">
+        </admin-search-input>
+
+        <div class="flex items-center gap-2 shrink-0 flex-wrap sm:flex-nowrap overflow-visible">
+          <div
+            class="flex items-center gap-0.5 bg-slate-950/70 p-0.5 rounded-xl border border-slate-800/80 shadow-inner">
+            <admin-select [options]="store.sortOptions" [value]="store.sortBy()"
+              (valueChange)="store.onSortSelect($event)" [highlightIfDifferentFrom]="'sortOrder'" minWidth="135px"
+              maxWidth="185px" icon="hash" [adminTooltip]="'Sort catalog by attribute'" tooltipPosition="top">
+            </admin-select>
+            <button type="button" (click)="store.toggleSortDirection()" aria-label="Toggle sort direction"
+              class="p-2 rounded-lg text-slate-400 hover:text-white hover:bg-slate-800 transition cursor-pointer border-0 bg-transparent flex items-center justify-center shrink-0"
+              [adminTooltip]="store.sortDir() === 'asc' ? 'Ascending (A-Z / Low-High) — Click for Descending' : 'Descending (Z-A / High-Low) — Click for Ascending'"
+              tooltipPosition="top">
+              <admin-icon [name]="store.sortDir() === 'asc' ? 'chevron-up' : 'chevron-down'" [size]="14"></admin-icon>
+            </button>
+          </div>
+
+          @if (store.viewMode() === 'table') {
+          <admin-column-customizer [columns]="store.columnDefs" [visibility]="store.columnVisibilityMap"
+            (visibilityChange)="store.onColumnVisibilityChange($event)">
+          </admin-column-customizer>
+          }
+        </div>
+      </div>
+
+      <!-- Left-Aligned Filter Dropdowns Strip -->
+      <div class="flex items-center gap-2 pt-2.5 border-t border-slate-800/60 flex-wrap overflow-visible">
+        <span
+          class="hidden sm:inline-flex items-center gap-1.5 text-[10px] font-bold uppercase tracking-wider text-slate-500 pr-1 shrink-0 select-none">
+          <admin-icon name="filter" [size]="12" cssClass="text-slate-500"></admin-icon>
+          Filters
+        </span>
+
+        <admin-select [options]="store.categoryOptions()" [value]="store.filterCategory()"
+          (valueChange)="store.setCategory($event)" [highlightIfDifferentFrom]="'All'" minWidth="150px" maxWidth="240px"
+          icon="briefcase" [searchable]="true" searchPlaceholder="Search categories..."
+          [adminTooltip]="'Filter by legal discipline category'" tooltipPosition="top">
+        </admin-select>
+
+        <admin-select [options]="store.statusOptions()" [value]="store.filterStatus()"
+          (valueChange)="store.setStatus($event)" [highlightIfDifferentFrom]="'all'" minWidth="125px" maxWidth="175px"
+          icon="layers" [adminTooltip]="'Filter by publication, popular, or featured status'" tooltipPosition="top">
+        </admin-select>
+
+        <admin-select [options]="store.healthOptions()" [value]="store.filterHealth()"
+          (valueChange)="store.setHealth($event)" [highlightIfDifferentFrom]="'all'" minWidth="150px" maxWidth="225px"
+          icon="activity" [adminTooltip]="'Filter by completeness score or missing content'" tooltipPosition="top">
+        </admin-select>
+
+        <admin-select [options]="store.advocateOptions()" [value]="store.filterAdvocates()"
+          (valueChange)="store.setAdvocates($event)" [highlightIfDifferentFrom]="'all'" minWidth="140px"
+          maxWidth="220px" icon="users" [adminTooltip]="'Filter by advocate availability & market demand gaps'"
+          tooltipPosition="top">
+        </admin-select>
+      </div>
+
+      @if (store.isFilterActive()) {
+      <admin-active-filters-bar [pills]="store.activeFilterPills()" [shownCount]="store.total()"
+        [totalCount]="store.totalAreasCount()" (remove)="store.removeFilter($event)"
+        (clearAll)="store.resetAllFilters()">
+      </admin-active-filters-bar>
+      }
+
+      <!-- Bulk Action Dock (Table Mode) -->
+      @if (store.selectedCount() > 0 && store.viewMode() === 'table') {
+      <div
+        class="flex items-center justify-between gap-3 text-xs pt-2 border-t border-slate-800/80 bg-indigo-950/30 px-3 py-1.5 rounded-xl animate-in transition-all flex-wrap">
+        <div class="flex items-center gap-2">
+          <span
+            class="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-indigo-500/15 text-indigo-300 font-extrabold border border-indigo-500/30 text-[11px] shadow-sm">
+            <span class="w-1.5 h-1.5 rounded-full bg-indigo-400 animate-pulse"></span>
+            <span>{{ store.selectedCount() }} area(s) selected</span>
+          </span>
+
+          <button type="button"
+            class="inline-flex items-center gap-1 px-2 py-0.5 text-slate-400 hover:text-slate-200 hover:bg-slate-800/60 rounded-md text-[11px] font-semibold transition-all border-0 bg-transparent cursor-pointer"
+            (click)="store.clearSelection()" [adminTooltip]="'Uncheck all selected rows'" tooltipPosition="top">
+            <admin-icon name="x" [size]="11" [strokeWidth]="2.5" cssClass="text-slate-400"></admin-icon>
+            <span>Deselect All</span>
+          </button>
+        </div>
+
+        <div class="flex items-center gap-1.5 shrink-0 flex-wrap">
+          <button type="button" [disabled]="store.isBulkMutating()"
+            class="h-7 px-2.5 bg-emerald-600 hover:bg-emerald-500 disabled:opacity-50 disabled:cursor-not-allowed text-white rounded-lg text-xs font-bold transition-all flex items-center gap-1.5 shadow-sm active:scale-95 border-0 cursor-pointer"
+            (click)="store.bulkSetPublish(true)" [adminTooltip]="'Publish selected practice areas live'">
+            <admin-icon name="check-circle" [size]="13" [strokeWidth]="2.5"></admin-icon>
+            <span>Publish</span>
+          </button>
+
+          <button type="button" [disabled]="store.isBulkMutating()"
+            class="h-7 px-2.5 bg-slate-700 hover:bg-slate-600 disabled:opacity-50 disabled:cursor-not-allowed text-slate-200 rounded-lg text-xs font-bold transition-all flex items-center gap-1.5 shadow-sm active:scale-95 border-0 cursor-pointer"
+            (click)="store.bulkSetPublish(false)" [adminTooltip]="'Revert selected practice areas to Draft'">
+            <admin-icon name="eye-off" [size]="13" [strokeWidth]="2"></admin-icon>
+            <span>Draft</span>
+          </button>
+
+          <button type="button" [disabled]="store.isBulkMutating()"
+            class="h-7 px-2.5 bg-amber-600 hover:bg-amber-500 disabled:opacity-50 disabled:cursor-not-allowed text-white rounded-lg text-xs font-bold transition-all flex items-center gap-1.5 shadow-sm active:scale-95 border-0 cursor-pointer"
+            (click)="store.bulkSetPopular(true)" [adminTooltip]="'Mark selected areas as Popular'">
+            <admin-icon name="star" [size]="13" [strokeWidth]="2"></admin-icon>
+            <span>Popular</span>
+          </button>
+
+          <button type="button" [disabled]="store.isBulkMutating()"
+            class="h-7 px-2.5 bg-amber-950/80 hover:bg-amber-900 disabled:opacity-50 disabled:cursor-not-allowed text-amber-300 border border-amber-500/30 rounded-lg text-xs font-bold transition-all flex items-center gap-1.5 shadow-sm active:scale-95 cursor-pointer"
+            (click)="store.bulkSetPopular(false)" [adminTooltip]="'Remove Popular flag from selected areas'">
+            <admin-icon name="x-circle" [size]="12" [strokeWidth]="2.2"></admin-icon>
+            <span>Unpopular</span>
+          </button>
+
+          <button type="button" [disabled]="store.isBulkMutating()"
+            class="h-7 px-2.5 bg-purple-600 hover:bg-purple-500 disabled:opacity-50 disabled:cursor-not-allowed text-white rounded-lg text-xs font-bold transition-all flex items-center gap-1.5 shadow-sm active:scale-95 border-0 cursor-pointer"
+            (click)="store.bulkSetFeatured(true)" [adminTooltip]="'Mark selected areas as Featured'">
+            <admin-icon name="sparkles" [size]="13" [strokeWidth]="2"></admin-icon>
+            <span>Feature</span>
+          </button>
+
+          <button type="button" [disabled]="store.isBulkMutating()"
+            class="h-7 px-2.5 bg-purple-950/80 hover:bg-purple-900 disabled:opacity-50 disabled:cursor-not-allowed text-purple-300 border border-purple-500/30 rounded-lg text-xs font-bold transition-all flex items-center gap-1.5 shadow-sm active:scale-95 cursor-pointer"
+            (click)="store.bulkSetFeatured(false)" [adminTooltip]="'Remove Featured flag from selected areas'">
+            <admin-icon name="x-circle" [size]="12" [strokeWidth]="2.2"></admin-icon>
+            <span>Unfeature</span>
+          </button>
+
+          <button type="button" [disabled]="store.isBulkMutating()"
+            class="h-7 px-2.5 bg-rose-600 hover:bg-rose-500 disabled:opacity-50 disabled:cursor-not-allowed text-white rounded-lg text-xs font-bold transition-all flex items-center gap-1.5 shadow-md active:scale-95 border-0 cursor-pointer"
+            (click)="store.bulkDelete()" [adminTooltip]="'Permanently delete selected practice areas'">
+            <admin-icon name="trash" [size]="13" [strokeWidth]="2"></admin-icon>
+            <span>Delete</span>
+          </button>
+        </div>
+      </div>
+      }
+    </div>
+
+    <!-- ── Directory Cards View ── -->
+    @if (store.viewMode() === 'cards' && (store.isLoading() || store.enrichedAreas().length > 0)) {
+    <admin-practice-areas-cards [areas]="store.enrichedAreas()" [isLoading]="store.isLoading()"
+      [search]="store.search()" [canReorder]="store.canReorder()" [total]="store.total()" [page]="store.page()"
+      [limit]="store.limit()" [totalPages]="store.totalPages()" (previewRequested)="openPreview($event)"
+      (priorityMoved)="store.movePriority($event.area, $event.direction)"
+      (dragStartRow)="onDragStart($event.event, $event.index)" (dragOverRow)="onDragOver($event)"
+      (dropRow)="onDrop($event.event, $event.index)"
+      (actionMenuToggled)="toggleActionMenu($event.area, $event.target, $event.event)"
+      (pageChange)="store.onPageChange($event)" (limitChange)="store.onLimitChange($event)">
+    </admin-practice-areas-cards>
+    }
+
+    <!-- ── Dense Table View (@defer) ── -->
+    @defer (when store.viewMode() === 'table') {
+    @if (store.viewMode() === 'table' && (store.isLoading() || store.enrichedAreas().length > 0)) {
+    <admin-practice-areas-table [areas]="store.enrichedAreas()" [isLoading]="store.isLoading()"
+      [columnVisibility]="store.columnVisibility()" [isNoColumnsVisible]="store.isNoColumnsVisible"
+      [isAllSelected]="store.isAllSelected()" [selectedIds]="store.selectedIds()" [search]="store.search()"
+      [sortBy]="store.sortBy()" [sortDir]="store.sortDir()" [canReorder]="store.canReorder()" [total]="store.total()"
+      [page]="store.page()" [limit]="store.limit()" [totalPages]="store.totalPages()"
+      (columnsReset)="store.resetColumnVisibility()" (selectAllToggled)="store.toggleSelectAll()"
+      (rowSelectionToggled)="store.toggleSelect($event)" (rowClicked)="onRowClick($event)"
+      (rowDoubleClicked)="onRowDblClick($event)" (sortChanged)="store.setSorting($event)"
+      (autoSequenceRequested)="store.autoSequenceAll()" (previewRequested)="openPreview($event)"
+      (priorityMoved)="store.movePriority($event.area, $event.direction)"
+      (dragStartRow)="onDragStart($event.event, $event.index)" (dragOverRow)="onDragOver($event)"
+      (dropRow)="onDrop($event.event, $event.index)"
+      (actionMenuToggled)="toggleActionMenu($event.area, $event.target, $event.event)"
+      (pageChange)="store.onPageChange($event)" (limitChange)="store.onLimitChange($event)">
+    </admin-practice-areas-table>
+    }
+    } @placeholder {
+    @if (store.viewMode() === 'table') {
+    <div class="glass-card rounded-2xl border border-white/10 bg-slate-900/70 p-4 space-y-3" aria-busy="true"
+      aria-label="Preparing table view">
+      @for (r of [1,2,3,4,5]; track r) {
+      <admin-skeleton width="100%" height="44px" borderRadius="10px"></admin-skeleton>
+      }
+    </div>
+    }
+    }
+
+    <!-- ── Error / Empty States ── -->
+    @if (!store.isLoading() && store.listError() && store.enrichedAreas().length === 0) {
+    <admin-empty-state title="Unable to Load Practice Areas"
+      message="We could not retrieve the practice areas catalog from the server. Check connectivity and try again."
+      [showAction]="true" actionLabel="Retry Loading" [hasCustomIcon]="true" (action)="store.loadAreas()">
+      <admin-icon icon name="alert-triangle" [size]="28" [strokeWidth]="1.8" cssClass="text-rose-400"></admin-icon>
+    </admin-empty-state>
+    } @else if (!store.isLoading() && store.enrichedAreas().length === 0) {
+    <admin-empty-state title="No Practice Areas Found"
+      message="No practice areas match your active search, category, or health criteria. Try adjusting your search query or reset your filters."
+      [showAction]="store.isFilterActive()" actionLabel="Reset All Filters" [hasCustomIcon]="true"
+      (action)="store.resetAllFilters()">
+      <admin-icon icon name="scale" [size]="28" [strokeWidth]="1.8"></admin-icon>
+    </admin-empty-state>
+    }
+
+    } <!-- end list tab -->
+
+    <!-- ══════════════════ ANALYTICS & DEMAND GAPS TAB (@defer) ══════════════════ -->
+    @defer (when store.activeTab() === 'analytics') {
+    @if (store.activeTab() === 'analytics') {
+    <admin-practice-areas-analytics [analytics]="store.analytics()" [isAnalyticsLoading]="store.isAnalyticsLoading()"
+      [analyticsError]="store.analyticsError()" [demandGaps]="store.demandGaps()"
+      [isDemandGapsLoading]="store.isDemandGapsLoading()" [fallbackAreas]="store.enrichedAreas()"
+      (retryAnalytics)="store.loadAnalytics()" (drilldownFilter)="store.drilldownFilter($event)"
+      (drilldownCategory)="store.drilldownCategory($event)" (switchViewTable)="store.switchView('table')"
+      (openPreviewArea)="store.openAnalyticsPreview($event)" (openEditArea)="store.openAnalyticsEdit($event)"
+      (promptMapAlias)="store.promptMapAlias($event)" (createAreaFromSpec)="store.createAreaFromSpec($event)"
+      (createAreaFromGap)="store.createAreaFromGap($event)" (backfillAliases)="store.backfillAliases()"
+      (dismissDemandGap)="store.dismissDemandGap($event)">
+    </admin-practice-areas-analytics>
+    }
+    } @placeholder {
+    @if (store.activeTab() === 'analytics') {
+    <div class="p-2 sm:p-4 space-y-6" aria-busy="true" aria-label="Preparing analytics module">
+      <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+        @for (i of [1,2,3,4]; track i) {
+        <admin-skeleton width="100%" height="142px" borderRadius="20px"></admin-skeleton>
+        }
+      </div>
+      <div class="grid grid-cols-1 lg:grid-cols-2 gap-6">
+        @for (p of [1,2,3,4]; track p) {
+        <admin-skeleton width="100%" height="290px" borderRadius="16px"></admin-skeleton>
+        }
+      </div>
+      <admin-skeleton width="100%" height="200px" borderRadius="16px"></admin-skeleton>
+    </div>
+    }
+    }
+
+  </div>
+
+</div>
+
+<!-- ══════════════════ DEFERRED DRAWERS & MODALS ══════════════════ -->
+@defer (when store.previewDrawerOpen()) {
+<practice-area-preview-drawer [isOpen]="store.previewDrawerOpen()" [area]="store.previewArea()"
+  [allAreas]="store.areas()" [initialTab]="store.previewInitialTab()" [refreshTrigger]="store.previewRefreshTrigger()"
+  (closed)="store.closePreview()" (editRequested)="openEdit($event)" (previewNavigated)="openPreview($event)">
+</practice-area-preview-drawer>
+} @loading (after 100ms; minimum 150ms) {
+<div class="fixed inset-0 z-[1050] bg-black/75 backdrop-blur-md flex justify-end" aria-busy="true"
+  aria-label="Loading preview drawer">
+  <div class="w-full max-w-3xl h-full bg-slate-900 border-l border-white/10 p-4 sm:p-6 space-y-5">
+    <div class="flex items-center justify-between gap-3 pb-4 border-b border-white/10">
+      <div class="flex items-center gap-3 flex-1 min-w-0">
+        <admin-skeleton width="44px" height="44px" borderRadius="12px"></admin-skeleton>
+        <div class="space-y-1.5 flex-1">
+          <admin-skeleton width="45%" height="12px" borderRadius="4px"></admin-skeleton>
+          <admin-skeleton width="70%" height="22px" borderRadius="6px"></admin-skeleton>
+        </div>
+      </div>
+      <admin-skeleton width="110px" height="36px" borderRadius="12px"></admin-skeleton>
+    </div>
+    <div class="grid grid-cols-2 sm:grid-cols-4 gap-2">
+      @for (k of [1,2,3,4]; track k) {
+      <admin-skeleton width="100%" height="46px" borderRadius="12px"></admin-skeleton>
+      }
+    </div>
+    <admin-skeleton width="100%" height="42px" borderRadius="12px"></admin-skeleton>
+    <admin-skeleton width="100%" height="180px" borderRadius="16px"></admin-skeleton>
+  </div>
+</div>
+}
+
+@defer (when store.editorOpen()) {
+<practice-area-editor-drawer #editorDrawerRef [isOpen]="store.editorOpen()" [mode]="store.editorMode()"
+  [area]="store.editingArea()" [categories]="store.categories()" (closed)="store.closeEditor()"
+  (saved)="store.onEditorSaved($event)">
+</practice-area-editor-drawer>
+} @loading (after 100ms; minimum 150ms) {
+<div class="fixed inset-0 z-[1060] bg-black/75 backdrop-blur-md flex justify-end" aria-busy="true"
+  aria-label="Loading taxonomy editor">
+  <div class="w-full max-w-3xl h-full bg-slate-900 border-l border-white/10 p-4 sm:p-6 space-y-5">
+    <div class="flex items-center justify-between gap-3 pb-4 border-b border-white/10">
+      <div class="flex items-center gap-3 flex-1">
+        <admin-skeleton width="40px" height="40px" borderRadius="12px"></admin-skeleton>
+        <div class="space-y-1.5 flex-1">
+          <admin-skeleton width="40%" height="12px" borderRadius="4px"></admin-skeleton>
+          <admin-skeleton width="62%" height="20px" borderRadius="6px"></admin-skeleton>
+        </div>
+      </div>
+      <admin-skeleton width="36px" height="36px" borderRadius="12px"></admin-skeleton>
+    </div>
+    <admin-skeleton width="100%" height="44px" borderRadius="12px"></admin-skeleton>
+    <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
+      <admin-skeleton width="100%" height="68px" borderRadius="12px"></admin-skeleton>
+      <admin-skeleton width="100%" height="68px" borderRadius="12px"></admin-skeleton>
+    </div>
+    <admin-skeleton width="100%" height="200px" borderRadius="16px"></admin-skeleton>
+  </div>
+</div>
+}
+
+@defer (when store.importModalOpen()) {
+<practice-area-import-modal [isOpen]="store.importModalOpen()" (closed)="store.closeImportModal()"
+  (imported)="store.onImportCompleted()">
+</practice-area-import-modal>
+} @loading (after 100ms; minimum 150ms) {
+<div class="fixed inset-0 z-[1050] flex items-center justify-center bg-slate-950/80 backdrop-blur-md p-4 sm:p-6"
+  aria-busy="true" aria-label="Loading import modal">
+  <div class="w-full max-w-2xl bg-slate-900 border border-slate-700/80 rounded-3xl p-5 sm:p-6 space-y-4">
+    <admin-skeleton width="45%" height="24px" borderRadius="8px"></admin-skeleton>
+    <admin-skeleton width="100%" height="180px" borderRadius="16px"></admin-skeleton>
+    <admin-skeleton width="100%" height="64px" borderRadius="12px"></admin-skeleton>
+  </div>
+</div>
+}
+
+@defer (when store.isExportModalOpen()) {
+<admin-export-modal [isOpen]="store.isExportModalOpen()" [isExporting]="store.isExporting()"
+  [totalRecords]="store.totalAreasCount()" [filteredCount]="store.total()" [selectedCount]="store.selectedCount()"
+  [isFilterActive]="store.isFilterActive()" [columns]="store.exportColumns"
+  (exportConfirm)="store.handleExportConfirm($event)" (closed)="store.isExportModalOpen.set(false)">
+</admin-export-modal>
+} @loading (after 100ms; minimum 150ms) {
+<div class="fixed inset-0 z-[1000] flex items-center justify-center bg-slate-950/80 backdrop-blur-sm p-4"
+  aria-busy="true" aria-label="Loading export modal">
+  <div class="w-full max-w-2xl bg-slate-900 border border-slate-700/80 rounded-2xl p-6 space-y-4">
+    <admin-skeleton width="40%" height="24px" borderRadius="8px"></admin-skeleton>
+    <admin-skeleton width="100%" height="84px" borderRadius="12px"></admin-skeleton>
+    <admin-skeleton width="100%" height="160px" borderRadius="16px"></admin-skeleton>
+  </div>
+</div>
+}
+
+<!-- ══════════════════ SMART ALIAS MAPPER MODAL (@defer) ══════════════════ -->
+@defer (when store.selectedAliasToMap() !== null) {
+<admin-alias-mapper-modal [aliasTerm]="store.selectedAliasToMap()"
+  [targetAreas]="store.lookupAreas().length > 0 ? store.lookupAreas() : store.enrichedAreas()"
+  [isLoading]="store.isLookupLoading()" [isMapping]="store.isMappingAlias()" (confirmed)="store.confirmMapAlias($event)"
+  (cancelled)="store.cancelMapAlias()">
+</admin-alias-mapper-modal>
+} @loading (after 100ms; minimum 150ms) {
+<div class="fixed inset-0 z-[1050] flex items-center justify-center bg-black/65 backdrop-blur-sm p-4" aria-busy="true">
+  <div class="w-full max-w-lg bg-slate-900 border border-white/10 rounded-2xl p-6 space-y-3">
+    <admin-skeleton width="55%" height="24px" borderRadius="8px"></admin-skeleton>
+    <admin-skeleton width="100%" height="44px" borderRadius="12px"></admin-skeleton>
+    <admin-skeleton width="100%" height="140px" borderRadius="12px"></admin-skeleton>
+  </div>
+</div>
+}
+
+<!-- ══════════════════ AUDIT HISTORY MODAL (@defer) ══════════════════ -->
+@defer (when store.historyModalOpen()) {
+<admin-audit-history-modal [isOpen]="store.historyModalOpen()" [area]="store.historyArea()"
+  [areaName]="store.historyAreaName()" [entries]="store.historyAuditEntries()" [isLoading]="store.isHistoryLoading()"
+  (closed)="store.closeHistory()" (editRequested)="store.editFromHistory($event)"
+  (openInDrawerRequested)="store.openHistoryInDrawer($event)">
+</admin-audit-history-modal>
+} @loading (after 100ms; minimum 150ms) {
+<div class="fixed inset-0 z-[1050] flex items-center justify-center bg-black/65 backdrop-blur-sm p-4" aria-busy="true">
+  <div class="w-full max-w-2xl bg-slate-900 border border-white/10 rounded-2xl p-6 space-y-4">
+    <admin-skeleton width="45%" height="24px" borderRadius="8px"></admin-skeleton>
+    <admin-skeleton width="100%" height="220px" borderRadius="12px"></admin-skeleton>
+  </div>
+</div>
+}
+
+<!-- ══════════════════ FLOATING REUSABLE ACTION DROPDOWN ══════════════════ -->
+<admin-action-menu #actionMenu [isOpen]="store.openActionMenuArea() !== null" headerLabel="Practice Area Actions"
+  (closed)="store.closeActionMenu()">
+  @if (store.openActionMenuArea(); as item) {
+  <button type="button" class="dropdown-item" [adminTooltip]="'Inspect complete consumer preview and metadata'"
+    tooltipPosition="left" (click)="openPreview(item); store.closeActionMenu()">
+    <admin-icon name="eye" [size]="14" cssClass="text-indigo-400"></admin-icon>
+    <span>Live Client Preview</span>
+    <span class="dropdown-item-shortcut">PREVIEW</span>
+  </button>
+
+  <button type="button" class="dropdown-item"
+    [adminTooltip]="item.isPublished ? 'Open published page in public citizen portal' : 'Currently Draft — publish first to preview on citizen portal'"
+    tooltipPosition="left" (click)="store.openLivePortal(item); store.closeActionMenu()">
+    <admin-icon name="external-link" [size]="14"
+      [cssClass]="item.isPublished ? 'text-cyan-400' : 'text-slate-500'"></admin-icon>
+    <span>Open Live on Portal</span>
+    <span class="dropdown-item-shortcut">{{ item.isPublished ? 'PORTAL' : 'DRAFT' }}</span>
+  </button>
+
+  <button type="button" class="dropdown-item" [adminTooltip]="'Edit taxonomy, acts, FAQs, and stages'"
+    tooltipPosition="left" (click)="openEdit(item); store.closeActionMenu()">
+    <admin-icon name="edit" [size]="14" cssClass="text-sky-400"></admin-icon>
+    <span>Edit Taxonomy &amp; Copy</span>
+    <span class="dropdown-item-shortcut">EDIT</span>
+  </button>
+
+  <button type="button" class="dropdown-item" [adminTooltip]="'Inspect chronological admin change audit logs'"
+    tooltipPosition="left" (click)="store.openHistory(item); store.closeActionMenu()">
+    <admin-icon name="clock" [size]="14" cssClass="text-purple-400"></admin-icon>
+    <span>Audit Change History</span>
+    <span class="dropdown-item-shortcut">LOGS</span>
+  </button>
+
+  <div class="dropdown-divider"></div>
+
+  <button type="button" class="dropdown-item" [disabled]="store.isMutating(item.id)"
+    [adminTooltip]="(item.sortOrder || 0) > 0 ? 'Remove pinned priority order' : 'Pin area to #1 top priority'"
+    tooltipPosition="left" (click)="store.pinToTop(item); store.closeActionMenu()">
+    <admin-icon name="hash" [size]="14" cssClass="text-sky-400"></admin-icon>
+    <span>{{ (item.sortOrder || 0) > 0 ? 'Clear Priority Rank' : 'Pin to Top (#1 Priority)' }}</span>
+    <span class="dropdown-item-shortcut text-sky-400">
+      {{ (item.sortOrder || 0) > 0 ? '#' + item.sortOrder : 'PIN' }}
+    </span>
+  </button>
+
+  <button type="button" class="dropdown-item" [disabled]="store.isMutating(item.id)"
+    [adminTooltip]="item.isFeatured ? 'Remove featured status from homepage' : 'Highlight area as Featured on citizen portal'"
+    tooltipPosition="left" (click)="store.toggleFeatured(item); store.closeActionMenu()">
+    <admin-icon name="sparkles" [size]="14"
+      [cssClass]="item.isFeatured ? 'text-purple-400' : 'text-slate-400'"></admin-icon>
+    <span>{{ item.isFeatured ? 'Remove Featured Status' : 'Mark as Featured Area' }}</span>
+    <span class="dropdown-item-shortcut" [ngClass]="item.isFeatured ? 'text-purple-400' : ''">
+      {{ item.isFeatured ? 'Featured' : 'Feature' }}
+    </span>
+  </button>
+
+  <button type="button" class="dropdown-item" [disabled]="store.isMutating(item.id)"
+    [adminTooltip]="item.popular ? 'Remove Popular trending tag' : 'Highlight area with Popular trending badge'"
+    tooltipPosition="left" (click)="store.togglePopular(item); store.closeActionMenu()">
+    <admin-icon name="star" [size]="14" [cssClass]="item.popular ? 'text-amber-400' : 'text-slate-400'"></admin-icon>
+    <span>{{ item.popular ? 'Remove Popular Tag' : 'Mark as Popular' }}</span>
+    <span class="dropdown-item-shortcut" [ngClass]="item.popular ? 'text-amber-400' : ''">
+      {{ item.popular ? 'Popular' : 'Normal' }}
+    </span>
+  </button>
+
+  <button type="button" class="dropdown-item" [disabled]="store.isMutating(item.id)"
+    [adminTooltip]="item.isPublished ? 'Hide from public citizen catalog' : 'Publish immediately to public catalog'"
+    tooltipPosition="left" (click)="store.togglePublish(item); store.closeActionMenu()">
+    <admin-icon [name]="item.isPublished ? 'eye-off' : 'eye'" [size]="14"
+      [cssClass]="item.isPublished ? 'text-emerald-400' : 'text-slate-400'"></admin-icon>
+    <span>{{ item.isPublished ? 'Unpublish to Draft' : 'Publish Live' }}</span>
+    <span class="dropdown-item-shortcut" [ngClass]="item.isPublished ? 'text-emerald-400' : 'text-slate-400'">
+      {{ item.isPublished ? 'Live' : 'Draft' }}
+    </span>
+  </button>
+
+  <div class="dropdown-divider"></div>
+
+  <button type="button" class="dropdown-item danger text-rose-400 hover:bg-rose-500/10"
+    [disabled]="store.isMutating(item.id)" [adminTooltip]="'Permanently remove practice area from catalog'"
+    tooltipPosition="left" (click)="store.deleteArea(item); store.closeActionMenu()">
+    <admin-icon name="trash" [size]="14" cssClass="text-rose-400"></admin-icon>
+    <span class="text-rose-400 font-semibold">Delete Practice Area</span>
+    <span class="dropdown-item-shortcut text-rose-400">DELETE</span>
+  </button>
+  }
+</admin-action-menu>

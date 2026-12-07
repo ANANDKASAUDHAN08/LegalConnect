@@ -1,0 +1,61 @@
+:host {
+  display: block;
+  width: 100%;
+}
+
+/* ── Health Progress Bar ── */
+.health-bar-track {
+  height: 4px;
+  border-radius: 9999px;
+  background: rgba(51, 65, 85, 0.5);
+  overflow: hidden;
+
+  .health-bar-fill {
+    height: 100%;
+    border-radius: 9999px;
+    transition: width 0.6s cubic-bezier(0.16, 1, 0.3, 1);
+  }
+}
+
+/* ── Dense Table ── */
+.practice-table {
+  width: 100%;
+  text-align: left;
+  border-collapse: collapse;
+
+  thead tr {
+    border-bottom: 1px solid rgba(255, 255, 255, 0.08);
+    background: rgba(15, 23, 42, 0.8);
+  }
+
+  tbody tr {
+    border-bottom: 1px solid rgba(255, 255, 255, 0.04);
+    transition: background 0.15s ease;
+
+    &:hover {
+      background: rgba(51, 65, 85, 0.25);
+    }
+  }
+}
+
+/* ── Scoped Light Theme Overrides ── */
+:host-context([data-theme="light"]) {
+  .health-bar-track {
+    background: rgba(203, 213, 225, 0.7);
+  }
+
+  .practice-table {
+    thead tr {
+      background: #f1f5f9;
+      border-bottom-color: #cbd5e1;
+    }
+
+    tbody tr {
+      border-bottom-color: #e2e8f0;
+
+      &:hover {
+        background: #f8fafc;
+      }
+    }
+  }
+}

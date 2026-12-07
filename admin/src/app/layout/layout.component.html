@@ -146,6 +146,18 @@
         </span>
         @if (!isCollapsed) { <span class="nav-text flex-1">Citizen Rights</span> }
       </a>
+      <a routerLink="/practice-areas" routerLinkActive="active" class="nav-item cat-legal"
+        [adminTooltip]="'Practice Areas: Manage legal specialization taxonomy, aliases & advocate matching'"
+        tooltipPosition="right">
+        <span class="nav-icon">
+          <admin-icon name="scale" [size]="18"></admin-icon>
+        </span>
+        @if (!isCollapsed) {
+        <span class="nav-text flex-1">Practice Areas</span>
+        <span
+          class="px-1.5 py-0.5 text-[9px] font-bold rounded-full bg-emerald-500/20 text-emerald-300 border border-emerald-500/30">New</span>
+        }
+      </a>
       <a routerLink="/resources" routerLinkActive="active" class="nav-item cat-legal"
         [adminTooltip]="'Legal Resources: Legal aid centers & court databases'" tooltipPosition="right">
         <span class="nav-icon">

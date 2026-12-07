@@ -6,7 +6,7 @@ import { AdminAuthService } from '../core/auth.service';
 import { TooltipDirective } from '../shared/directives/tooltip.directive';
 import { DialogComponent } from '../shared/components/dialog/dialog.component';
 import { AdminThemeService } from '../core/services/admin-theme.service';
-import { ActivityStreamService } from '../core/services/activity-stream.service';
+import { ActivityEvent, ActivityStreamService } from '../core/services/activity-stream.service';
 import { CommandPaletteService, CommandPaletteComponent } from '../shared/components/command-palette/command-palette.component';
 import { TwoFactorModalComponent } from '../shared/components/two-factor-modal/two-factor-modal.component';
 import { AdminIconComponent } from '../shared/components/icon/icon.component';
@@ -50,14 +50,28 @@ export class LayoutComponent implements OnInit, OnDestroy {
     private elementRef: ElementRef
   ) { }
 
+  private previousPath = '';
+
   ngOnInit(): void {
+    this.previousPath = this.cleanPath(this.router.url);
+
     this.routerSub = this.router.events
       .pipe(filter((event): event is NavigationEnd => event instanceof NavigationEnd))
-      .subscribe(() => {
-        if (this.contentBody?.nativeElement) {
-          this.contentBody.nativeElement.scrollTop = 0;
+      .subscribe((event) => {
+        const currentPath = this.cleanPath(event.urlAfterRedirects || event.url);
+        // Only scroll to top if the user has navigated to an entirely DIFFERENT page/route.
+        // Never scroll to top when opening/closing modals, drawers, or updating query params on the same page!
+        if (currentPath !== this.previousPath) {
+          this.previousPath = currentPath;
+          if (this.contentBody?.nativeElement) {
+            this.contentBody.nativeElement.scrollTop = 0;
+          }
         }
       });
+  }
+
+  private cleanPath(url: string): string {
+    return url ? url.split('?')[0].split('#')[0] : '';
   }
 
   ngOnDestroy(): void {
@@ -93,7 +107,7 @@ export class LayoutComponent implements OnInit, OnDestroy {
     this.showActivityDropdown = !this.showActivityDropdown;
   }
 
-  markItemRead(ev: any): void {
+  markItemRead(ev: ActivityEvent): void {
     if (ev && !ev.read) {
       this.activityService.markAsRead(ev.id);
     }

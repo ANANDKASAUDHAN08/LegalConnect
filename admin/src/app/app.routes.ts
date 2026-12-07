@@ -90,6 +90,11 @@ export const routes: Routes = [
         title: 'Citizen Rights & Safeguards | LegalConnect Admin'
       },
       {
+        path: 'practice-areas',
+        loadComponent: () => import('./pages/practice-areas/practice-areas.component').then(m => m.PracticeAreasAdminComponent),
+        title: 'Practice Areas Management | LegalConnect Admin'
+      },
+      {
         path: 'consent',
         loadComponent: () => import('./pages/consent/consent.component').then(m => m.ConsentComponent),
         title: 'Consent & Compliance Dashboard | LegalConnect Admin'
