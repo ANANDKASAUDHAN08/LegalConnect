@@ -193,54 +193,20 @@
 
     <!-- --- Line 1: Active Filters Summary (Always visible when filters applied or active) --- -->
     @if (hasQueryFilter || isPiiColumnVisible || contacts.length > 0) {
-    <div
-      class="flex items-center justify-between gap-3 text-xs pt-2 border-t border-slate-800/60 flex-wrap min-h-[34px]">
-      <!-- Left Side: Active Filter Badges & Clear Link -->
-      <div class="flex items-center gap-2 flex-wrap min-w-0">
-        @if (hasQueryFilter) {
-        <span
-          class="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-amber-500/10 border border-amber-500/30 text-amber-300 text-[11px] font-semibold shrink-0">
-          <span class="w-1.5 h-1.5 rounded-full bg-amber-400 animate-pulse"></span>
-          Filtered View Active
-        </span>
-
-        @for (pill of activeFilterPills; track pill.key) {
-        <span
-          class="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-slate-800/90 border border-slate-700/80 text-sky-300 text-[11px] font-medium shadow-sm transition-all hover:border-sky-500/40">
-          <span>{{ pill.label }}</span>
-          <button type="button" (click)="removeFilter(pill.key)"
-            class="hover:text-red-400 text-slate-400 ml-0.5 font-bold transition-colors">
-            ✕
-          </button>
-        </span>
-        }
-
-        <button (click)="resetFilters();"
-          class="text-amber-400 hover:text-amber-300 text-xs font-bold underline transition-colors ml-1"
-          [adminTooltip]="'Clear search query, status & category filters'">
-          Clear Filters
-        </button>
-        }
-      </div>
-
-      <!-- Right Side: Total Matching Count & PII Reveal Toggle -->
-      <div class="flex items-center gap-3 shrink-0 ml-auto">
-        <span class="text-slate-400 text-xs font-medium">
-          Showing <strong class="text-slate-200">{{ contacts.length }}</strong> matching result(s) (filtered from
-          <strong class="text-slate-200">{{ totalTicketsCount }}</strong> total)
-        </span>
-
-        @if (isPiiColumnVisible) {
-        <button (click)="toggleAllPii($event)"
-          class="btn flex items-center gap-1.5 text-xs !px-2.5 py-1 h-7 !rounded-lg bg-slate-800/80 hover:bg-slate-700/80 text-slate-300 hover:text-white font-medium border border-slate-700/60 transition-all shadow-sm"
-          [adminTooltip]="piiState.isAllUnmasked ? 'Click to Mask All Details' : 'Click to Reveal All Details'"
-          tooltipPosition="top">
-          <admin-icon [name]="piiState.isAllUnmasked ? 'eye-off' : 'eye'" [size]="12"></admin-icon>
-          <span>{{ piiState.isAllUnmasked ? 'Mask Details' : 'Reveal Details' }}</span>
-        </button>
-        }
-      </div>
-    </div>
+    <admin-active-filters-bar [pills]="activeFilterPills" [isActive]="hasQueryFilter"
+      [shownCount]="pagination.total || contacts.length" [totalCount]="totalTicketsCount"
+      idleEntityLabel="support tickets" clearTooltip="Clear search query, status & category filters"
+      (remove)="removeFilter($event)" (clearAll)="resetFilters()">
+      @if (isPiiColumnVisible) {
+      <button rightActions (click)="toggleAllPii($event)"
+        class="btn flex items-center gap-1.5 text-xs !px-2.5 py-1 h-7 !rounded-lg bg-slate-800/80 hover:bg-slate-700/80 text-slate-300 hover:text-white font-medium border border-slate-700/60 transition-all shadow-sm shrink-0"
+        [adminTooltip]="piiState.isAllUnmasked ? 'Click to Mask All Details' : 'Click to Reveal All Details'"
+        tooltipPosition="top">
+        <admin-icon [name]="piiState.isAllUnmasked ? 'eye-off' : 'eye'" [size]="12"></admin-icon>
+        <span>{{ piiState.isAllUnmasked ? 'Mask Details' : 'Reveal Details' }}</span>
+      </button>
+      }
+    </admin-active-filters-bar>
     }
 
     <!-- --- Line 2: Polished Compact Bulk Action Dock (Subtle Tint + Linear Divider) --- -->
@@ -524,7 +490,7 @@
                   [class.active]="openActionMenuId === contact.id"
                   (click)="toggleActionMenu(contact.id, kebabBtn, $event)" [adminTooltip]="'Ticket Actions'"
                   tooltipPosition="left">
-                  <admin-icon name="more-horizontal" [size]="16"></admin-icon>
+                  <admin-icon name="more-vertical" [size]="16"></admin-icon>
                 </button>
               </div>
             </td>
@@ -737,8 +703,8 @@
   <admin-export-modal [isOpen]="isExportModalOpen" [isExporting]="isExporting" [totalRecords]="totalTicketsCount"
     [filteredCount]="contacts.length" [selectedCount]="selectedTicketIds.size"
     [isFilterActive]="!!(search || selectedStatus || selectedPriority || selectedCategory)" [columns]="exportColumns"
-    (close)="closeExportModal()" (closed)="closeExportModal()" (exportConfirm)="handleExport($any($event))"
-    (exportRequest)="handleExport($any($event))">
+    (close)="closeExportModal()" (closed)="closeExportModal()" (exportConfirm)="handleExport($event)"
+    (exportRequest)="handleExport($event)">
   </admin-export-modal>
 
   <!-- --- FLOATING ACTION DROPDOWN --- -->

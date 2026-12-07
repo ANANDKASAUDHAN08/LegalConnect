@@ -12,6 +12,7 @@ import { ToastService } from '../../shared/services/toast.service';
 import { DialogService } from '../../shared/services/dialog.service';
 import { SelectComponent, SelectOption } from '../../shared/components/select/select.component';
 import { AdminIconComponent } from '../../shared/components/icon/icon.component';
+import { AdminActiveFiltersBarComponent, ActiveFilterPill } from '../../shared/components/active-filters-bar/active-filters-bar.component';
 import { CreateActModalComponent } from './create-act-modal/create-act-modal.component';
 import { EditActModalComponent } from './edit-act-modal/edit-act-modal.component';
 import { BareAct } from './legal-content.models';
@@ -50,6 +51,7 @@ interface IndexedAct {
     TooltipDirective,
     SelectComponent,
     AdminIconComponent,
+    AdminActiveFiltersBarComponent,
     CreateActModalComponent,
     EditActModalComponent
   ],
@@ -180,11 +182,13 @@ export class LegalContentComponent implements OnInit, OnDestroy {
     this.api.getActs()
       .pipe(takeUntil(this.destroy$))
       .subscribe({
-        next: (res: any) => {
+        next: (res) => {
           this.isLoading = false;
-          const rawActs = Array.isArray(res) ? res : (res?.data || res?.acts || res?.items || []);
+          type RawBareActItem = BareAct & { short_name?: string };
+          const envelope = res as { data?: RawBareActItem[]; acts?: RawBareActItem[]; items?: RawBareActItem[] };
+          const rawActs: RawBareActItem[] = Array.isArray(res) ? res : (envelope?.data || envelope?.acts || envelope?.items || []);
           const countsMap: { [key: string]: number } = { All: 0 };
-          this.acts = rawActs.map((act: any, idx: number) => {
+          this.acts = rawActs.map((act, idx: number) => {
             const shortName = String(act.shortName || act.short_name || `ACT-${idx + 1}`);
             const actName = String(act.actName || act.name || act.title || 'Untitled Act');
             const year = Number(act.year) || 0;
@@ -192,7 +196,7 @@ export class LegalContentComponent implements OnInit, OnDestroy {
             const chCount = Number(act.chapterCount ?? (act.chapters?.length || 0));
             const secCount = act.sectionCount !== undefined && act.sectionCount !== null
               ? Number(act.sectionCount) || 0
-              : (act.chapters && Array.isArray(act.chapters) ? act.chapters.reduce((acc: number, ch: any) => acc + (ch?.sections?.length || 0), 0) : 0);
+              : (act.chapters && Array.isArray(act.chapters) ? act.chapters.reduce((acc: number, ch) => acc + (ch?.sections?.length || 0), 0) : 0);
 
             const categoryUpper = act.category ? String(act.category).toUpperCase().trim() : '';
             countsMap['All'] = (countsMap['All'] || 0) + 1;
@@ -466,6 +470,35 @@ export class LegalContentComponent implements OnInit, OnDestroy {
     );
   }
 
+  get activeFilterPills(): ActiveFilterPill[] {
+    const pills: ActiveFilterPill[] = [];
+    if (this.searchQuery) {
+      pills.push({ key: 'search', label: `Query: "${this.searchQuery}"`, value: `"${this.searchQuery}"`, icon: 'search', tone: 'indigo' });
+    }
+    if (this.yearFilter !== 'all') {
+      const eraLabel = this.yearFilter === 'new' ? 'Modern (2000+)' : 'Historical (Pre-2000)';
+      pills.push({ key: 'year', label: `Era: ${eraLabel}`, icon: 'calendar', tone: 'emerald' });
+    }
+    if (this.categoryFilter !== 'All') {
+      pills.push({ key: 'category', label: `Domain: ${this.categoryFilter}`, icon: 'briefcase', tone: 'purple' });
+    }
+    if (this.sortBy && this.sortBy !== 'name') {
+      pills.push({ key: 'sort', label: `Sort: ${this.getSortOptionLabel(this.sortBy)}`, icon: 'sliders', tone: 'amber' });
+    }
+    if (this.showFavoritesOnly) {
+      pills.push({ key: 'favorites', label: `View: Pinned Only (${this.favoritesSet.size})`, icon: 'star-filled', tone: 'amber' });
+    }
+    return pills;
+  }
+
+  removeFilter(key: string): void {
+    if (key === 'search') this.removeSearchQuery();
+    else if (key === 'year') this.removeYearFilter();
+    else if (key === 'category') this.removeCategoryFilter();
+    else if (key === 'sort') this.removeSortFilter();
+    else if (key === 'favorites') this.removeFavoritesFilter();
+  }
+
   removeSearchQuery(): void {
     this.searchQuery = '';
     this.onSearchChange();
@@ -582,9 +615,10 @@ export class LegalContentComponent implements OnInit, OnDestroy {
 
     // Async backend API sync
     this.api.toggleFavorite(shortName).subscribe({
-      next: (res: any) => {
-        if (res && res.favorites && Array.isArray(res.favorites)) {
-          this.favoritesSet = new Set(res.favorites);
+      next: (res) => {
+        const favRes = res as { favorites?: string[] };
+        if (favRes && Array.isArray(favRes.favorites)) {
+          this.favoritesSet = new Set(favRes.favorites);
           // Backend synced: clear local storage cache once server has persisted
           localStorage.removeItem('legalconnect_favorites');
           this.cdr.markForCheck();
@@ -613,9 +647,10 @@ export class LegalContentComponent implements OnInit, OnDestroy {
 
     // Async backend favorites sync (Ground Truth)
     this.api.getFavorites().subscribe({
-      next: (res: any) => {
-        if (res && res.success && Array.isArray(res.data)) {
-          this.favoritesSet = new Set(res.data);
+      next: (res) => {
+        const favRes = res as { success?: boolean; data?: string[] };
+        if (favRes && favRes.success && Array.isArray(favRes.data)) {
+          this.favoritesSet = new Set(favRes.data);
           // Backend synced: clear local storage cache once server has responded
           localStorage.removeItem('legalconnect_favorites');
           this.recomputeFilteredActs();

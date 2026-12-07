@@ -11,7 +11,7 @@ import {
 import { CommonModule } from '@angular/common';
 import { HttpErrorResponse } from '@angular/common/http';
 import { FormsModule } from '@angular/forms';
-import { ActivatedRoute, Router } from '@angular/router';
+import { ActivatedRoute, Params, Router } from '@angular/router';
 import { Subject } from 'rxjs';
 import { takeUntil } from 'rxjs/operators';
 import {
@@ -44,6 +44,7 @@ import {
   downloadFileBlob
 } from './utils';
 import { ModerationStateService, FilterPill } from './services/moderation-state.service';
+import { ModerationTicketRealtimeEvent } from '../../core/services/activity-stream.service';
 import { AdminAuthService } from '../../core/auth.service';
 import { PiiMaskState, maskIp } from '../../core/utils/security-utils';
 import { ToastService } from '../../shared/services/toast.service';
@@ -52,8 +53,7 @@ import { TooltipDirective } from '../../shared/directives/tooltip.directive';
 import { PaginationComponent } from '../../shared/components/pagination/pagination.component';
 import {
   AdminSearchInputComponent,
-  AdminEmptyStateComponent,
-  AdminSortHeaderComponent
+  AdminEmptyStateComponent
 } from '../../shared/components/data-table/data-table-helpers.component';
 import { SelectComponent, SelectOption } from '../../shared/components/select/select.component';
 import { SkeletonComponent } from '../../shared/components/skeleton/skeleton.component';
@@ -63,6 +63,7 @@ import { DateRangePickerComponent } from '../../shared/components/date-range-pic
 import { ActionMenuComponent } from '../../shared/components/action-menu/action-menu.component';
 import { AdminSavedViewsComponent } from '../../shared/components/saved-views/saved-views.component';
 import { AdminIconComponent } from '../../shared/components/icon/icon.component';
+import { AdminActiveFiltersBarComponent, ActiveFilterPill } from '../../shared/components/active-filters-bar/active-filters-bar.component';
 
 @Component({
   selector: 'admin-moderation',
@@ -75,7 +76,6 @@ import { AdminIconComponent } from '../../shared/components/icon/icon.component'
     PaginationComponent,
     AdminSearchInputComponent,
     AdminEmptyStateComponent,
-    AdminSortHeaderComponent,
     SelectComponent,
     SkeletonComponent,
     ColumnCustomizerComponent,
@@ -84,6 +84,7 @@ import { AdminIconComponent } from '../../shared/components/icon/icon.component'
     ActionMenuComponent,
     AdminSavedViewsComponent,
     AdminIconComponent,
+    AdminActiveFiltersBarComponent,
     ModerationAnalyticsModalComponent,
     ModerationActionModalComponent,
     ModerationEvidenceLightboxComponent,
@@ -141,7 +142,16 @@ export class ModerationComponent implements OnInit, OnDestroy {
   get isNoColumnsVisible(): boolean { return this.stateService.isNoColumnsVisible; }
   get hasQueryFilter(): boolean { return this.stateService.hasQueryFilter; }
   get activeFilterPills(): FilterPill[] { return this.stateService.getActiveFilterPills(this.typeOptions); }
-  get activeQueryParamsObj(): Record<string, any> { return this.buildCleanUrlParams(); }
+  get activeFilterBarPills(): ActiveFilterPill[] {
+    return this.activeFilterPills.map(pill => ({
+      key: pill.key,
+      label: pill.label,
+      removeTooltip: this.getFilterPillTooltip(pill),
+      tone: pill.key === 'sort' ? 'amber' : 'sky',
+      icon: pill.key === 'sort' ? (this.sortOrder === 'asc' ? 'sort-asc' : 'sort-desc') : undefined
+    }));
+  }
+  get activeQueryParamsObj(): Record<string, string | number> { return this.buildCleanUrlParams(); }
 
   // Modals & Action Menus
   openActionMenuId: number | null = null;
@@ -367,13 +377,19 @@ export class ModerationComponent implements OnInit, OnDestroy {
   getColumnSortLabel(column: string): string { return this.stateService.getColumnSortLabel(column); }
   getSortTooltip(column: string, label: string): string { return this.stateService.getSortTooltip(column, label); }
   getFilterPillTooltip(pill: FilterPill): string { return pill.key === 'sort' ? 'Reset sort' : `Remove filter: ${pill.label}`; }
-  removeFilter(key: FilterPill['key']): void { this.stateService.removeFilter(key); this.updateUrlParams(); this.loadQueue(); }
+  removeFilter(key: string): void {
+    const allowed: ReadonlySet<string> = new Set(['status', 'type', 'severity', 'search', 'dateRange', 'sort']);
+    if (!allowed.has(key)) return;
+    this.stateService.removeFilter(key as FilterPill['key']);
+    this.updateUrlParams();
+    this.loadQueue();
+  }
   resetAllFilters(): void { this.stateService.resetAllFilters(); this.updateUrlParams(); this.loadQueue(); this.toast.info('Filters reset to default'); }
   onPageChange(page: number): void { this.pagination.page = page; this.updateUrlParams(); this.loadQueue(); }
   onLimitChange(limit: number): void { this.pagination.limit = limit; this.pagination.page = 1; this.updateUrlParams(); this.loadQueue(); }
   onColumnVisibilityChange(visibility: Record<string, boolean>): void { this.stateService.columnVisibility = visibility; this.cdr.markForCheck(); }
   resetColumnVisibility(): void { this.stateService.resetColumnVisibility(); this.toast.success('All columns restored'); this.cdr.markForCheck(); }
-  onSavedViewApply(savedParams: any): void { this.stateService.hydrateFromParams(savedParams || {}, false); this.pagination.page = 1; this.updateUrlParams(); this.loadQueue(); this.toast.info('Saved filter view applied'); }
+  onSavedViewApply(savedParams: Params): void { this.stateService.hydrateFromParams(savedParams || {}, false); this.pagination.page = 1; this.updateUrlParams(); this.loadQueue(); this.toast.info('Saved filter view applied'); }
   refreshData(): void { this.toast.info('Refreshing queue...'); this.loadQueue(); this.loadStats(); }
 
   // Selection & Row Click
@@ -498,7 +514,9 @@ export class ModerationComponent implements OnInit, OnDestroy {
       this.moderationService.exportQueue(filterParams, format).pipe(takeUntil(this.destroy$)).subscribe({
         next: (res) => {
           if (format === 'csv' && res instanceof Blob) downloadFileBlob(res, `moderation-export-${Date.now()}.csv`);
-          else if (!(res instanceof Blob) && (res as any)?.data) downloadFileBlob(new Blob([JSON.stringify((res as any).data, null, 2)], { type: 'application/json' }), `moderation-export-${Date.now()}.json`);
+          else if (!(res instanceof Blob) && res && typeof res === 'object' && 'data' in res) {
+            downloadFileBlob(new Blob([JSON.stringify((res as { data: unknown }).data, null, 2)], { type: 'application/json' }), `moderation-export-${Date.now()}.json`);
+          }
           this.toast.success('Queue exported ✓');
           this.isExporting = false; this.closeExportModal(); this.cdr.markForCheck();
         },
@@ -577,23 +595,25 @@ export class ModerationComponent implements OnInit, OnDestroy {
     });
   }
 
-  private handleRealtimeEvent(event: any): void {
+  private handleRealtimeEvent(event: ModerationTicketRealtimeEvent): void {
     const { eventType, reportId, reportIds, status, severity, assignedAdminEmail, resolvedByAdminEmail, extra } = event;
+    const typedStatus = status as ModerationReport['status'] | undefined;
+    const typedSeverity = severity as ModerationReport['severity'] | undefined;
     if (reportId) {
       const match = this.reports.find(r => r.id === reportId);
       if (match) {
-        if (status) match.status = status;
-        if (severity) match.severity = severity;
+        if (typedStatus) match.status = typedStatus;
+        if (typedSeverity) match.severity = typedSeverity;
         if (assignedAdminEmail !== undefined) match.assignedAdminEmail = assignedAdminEmail;
         if (resolvedByAdminEmail !== undefined) match.resolvedByAdminEmail = resolvedByAdminEmail;
       }
       if (this.drawerReport && this.drawerReport.id === reportId) {
-        if (status) this.drawerReport.status = status;
-        if (severity) this.drawerReport.severity = severity;
+        if (typedStatus) this.drawerReport.status = typedStatus;
+        if (typedSeverity) this.drawerReport.severity = typedSeverity;
       }
       if (this.activeReport && this.activeReport.id === reportId) {
-        if (status) this.activeReport.status = status;
-        if (severity) this.activeReport.severity = severity;
+        if (typedStatus) this.activeReport.status = typedStatus;
+        if (typedSeverity) this.activeReport.severity = typedSeverity;
       }
       if (eventType === 'REPORT_CLAIMED' && assignedAdminEmail && assignedAdminEmail !== this.currentAdminEmail) {
         this.toast.info(`Ticket #${match?.reportRef || reportId} claimed by ${assignedAdminEmail}`);

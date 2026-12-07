@@ -7,26 +7,46 @@ import { SkeletonComponent } from '../../shared/components/skeleton/skeleton.com
 import { TooltipDirective } from '../../shared/directives/tooltip.directive';
 import { ToastService } from '../../shared/services/toast.service';
 import { DialogService } from '../../shared/services/dialog.service';
-import { ActivatedRoute, Router } from '@angular/router';
-import { debounceTime, distinctUntilChanged } from 'rxjs/operators';
+import { ActivatedRoute, Params, Router } from '@angular/router';
+import { distinctUntilChanged } from 'rxjs/operators';
 import { SelectComponent, SelectOption } from '../../shared/components/select/select.component';
 import { smartLoading } from '../../core/utils/smart-loading.operator';
-import { Subject, Subscription } from 'rxjs';
+import { Subscription } from 'rxjs';
 import { CsvExporter } from '../../core/utils/csv-exporter';
 import { AvatarService } from '../../shared/services/avatar.service';
 import { PaginationComponent } from '../../shared/components/pagination/pagination.component';
 import { ActionMenuComponent } from '../../shared/components/action-menu/action-menu.component';
 import { ColumnCustomizerComponent, ColumnDef } from '../../shared/components/column-customizer/column-customizer.component';
-import { AdminSearchInputComponent, AdminEmptyStateComponent, AdminSortHeaderComponent } from '../../shared/components/data-table/data-table-helpers.component';
+import { AdminSearchInputComponent, AdminEmptyStateComponent } from '../../shared/components/data-table/data-table-helpers.component';
 import { ExportModalComponent, ExportConfig } from '../../shared/components/export-modal/export-modal.component';
 import { DateRangePickerComponent, DateRangeEvent } from '../../shared/components/date-range-picker/date-range-picker.component';
 import { TableSelection, sortByField, handleTableKeyboardNav } from '../../core/utils/table.utils';
 import { SwrCacheService } from '../../core/services/admin-swr-cache.service';
 import { maskPhone, maskEmail, PiiMaskState } from '../../core/utils/security-utils';
 import { AdminIconComponent } from '../../shared/components/icon/icon.component';
-import { AdminUser, ApiResponse, UserListResponse } from '../../core/models/admin.models';
+import { AdminUser, ApiResponse, Pagination, UserListResponse, UserListSummary } from '../../core/models/admin.models';
 
 import { AdminSavedViewsComponent } from '../../shared/components/saved-views/saved-views.component';
+import { AdminActiveFiltersBarComponent } from '../../shared/components/active-filters-bar/active-filters-bar.component';
+
+interface UserAuditLogEntry {
+  action?: string;
+  detail?: string;
+  badgeClass?: string;
+  timestamp?: string;
+}
+
+interface UserColumnVisibility {
+  profile: boolean;
+  role: boolean;
+  security: boolean;
+  auth: boolean;
+  lastActive: boolean;
+  status: boolean;
+  [key: string]: boolean;
+}
+
+type UsersListPayload = (ApiResponse<AdminUser[]> & { summary?: UserListSummary; users?: AdminUser[] }) | UserListResponse;
 
 @Component({
   selector: 'admin-users',
@@ -41,12 +61,12 @@ import { AdminSavedViewsComponent } from '../../shared/components/saved-views/sa
     ActionMenuComponent,
     ColumnCustomizerComponent,
     AdminSearchInputComponent,
-    AdminSortHeaderComponent,
     AdminEmptyStateComponent,
     ExportModalComponent,
     DateRangePickerComponent,
     AdminSavedViewsComponent,
-    AdminIconComponent
+    AdminIconComponent,
+    AdminActiveFiltersBarComponent
   ],
   templateUrl: './users.component.html',
   styleUrl: './users.component.scss',
@@ -73,8 +93,6 @@ export class UsersComponent implements OnInit, OnDestroy {
   isLoading = false;
   isInitialLoad = true;
   search = '';
-  private searchSubject$ = new Subject<string>();
-  private searchSub?: Subscription;
   private routeSub?: Subscription;
   private fetchSub?: Subscription;
 
@@ -116,8 +134,8 @@ export class UsersComponent implements OnInit, OnDestroy {
   @ViewChild('actionMenu') actionMenuRef!: ActionMenuComponent;
 
   isAuditDrawerOpen = false;
-  selectedUserForAudit: any = null;
-  userAuditLogs: any[] = [];
+  selectedUserForAudit: AdminUser | null = null;
+  userAuditLogs: UserAuditLogEntry[] = [];
   isLoadingAuditLogs = false;
   searchAuditLog = '';
 
@@ -133,7 +151,7 @@ export class UsersComponent implements OnInit, OnDestroy {
     { key: 'lastActive', label: 'Last Active' },
     { key: 'status', label: 'Account Status' }
   ];
-  columnVisibility: any = {
+  columnVisibility: UserColumnVisibility = {
     profile: true,
     role: true,
     security: true,
@@ -159,10 +177,14 @@ export class UsersComponent implements OnInit, OnDestroy {
   }
 
   resetColumnVisibility(): void {
-    const keys = Object.keys(this.columnVisibility);
-    const reset: Record<string, boolean> = {};
-    keys.forEach(k => reset[k] = true);
-    this.columnVisibility = reset;
+    this.columnVisibility = {
+      profile: true,
+      role: true,
+      security: true,
+      auth: true,
+      lastActive: true,
+      status: true
+    };
     this.cdr.markForCheck();
   }
 
@@ -171,7 +193,14 @@ export class UsersComponent implements OnInit, OnDestroy {
   }
 
   onColumnVisibilityChange(updated: Record<string, boolean>): void {
-    this.columnVisibility = updated;
+    this.columnVisibility = {
+      profile: !!updated['profile'],
+      role: !!updated['role'],
+      security: !!updated['security'],
+      auth: !!updated['auth'],
+      lastActive: !!updated['lastActive'],
+      status: !!updated['status']
+    };
   }
 
   // Export Modal State
@@ -219,11 +248,11 @@ export class UsersComponent implements OnInit, OnDestroy {
     this.onFilterChange();
   }
 
-  sortData(list: any[]): any[] {
+  sortData(list: AdminUser[]): AdminUser[] {
     return sortByField(list, this.sortBy, this.sortOrder, {
-      name: (u: any) => u.fullName || u.name || '',
-      fullName: (u: any) => u.fullName || u.name || '',
-      status: (u: any) => u.isActive ? 1 : 0
+      name: (u: AdminUser) => u.fullName || '',
+      fullName: (u: AdminUser) => u.fullName || '',
+      status: (u: AdminUser) => u.isActive ? 1 : 0
     });
   }
 
@@ -266,9 +295,9 @@ export class UsersComponent implements OnInit, OnDestroy {
     }
   }
 
-  private rowClickTimeout: any = null;
+  private rowClickTimeout: ReturnType<typeof setTimeout> | null = null;
 
-  onRowClick(id: any): void {
+  onRowClick(id: number): void {
     if (this.rowClickTimeout) {
       clearTimeout(this.rowClickTimeout);
     }
@@ -279,7 +308,7 @@ export class UsersComponent implements OnInit, OnDestroy {
     }, 250);
   }
 
-  onRowDblClick(user: any): void {
+  onRowDblClick(user: AdminUser): void {
     if (this.rowClickTimeout) {
       clearTimeout(this.rowClickTimeout);
       this.rowClickTimeout = null;
@@ -288,7 +317,7 @@ export class UsersComponent implements OnInit, OnDestroy {
   }
 
   // -- Security Drawer & Quick Actions --
-  openAuditDrawer(user: any): void {
+  openAuditDrawer(user: AdminUser): void {
     this.selectedUserForAudit = user;
     this.activeDrawerTab = 'profile';
     this.isAuditDrawerOpen = true;
@@ -334,7 +363,7 @@ export class UsersComponent implements OnInit, OnDestroy {
     this.fetchUsers();
   }
 
-  get filteredUserAuditLogs(): any[] {
+  get filteredUserAuditLogs(): UserAuditLogEntry[] {
     if (!this.searchAuditLog || !this.searchAuditLog.trim()) {
       return this.userAuditLogs;
     }
@@ -364,7 +393,7 @@ export class UsersComponent implements OnInit, OnDestroy {
     }
   }
 
-  async impersonateUser(user: any): Promise<void> {
+  async impersonateUser(user: AdminUser): Promise<void> {
     this.openActionMenuId = null;
     const confirmed = await this.dialog.confirm({
       title: 'Initiate User Impersonation',
@@ -378,7 +407,7 @@ export class UsersComponent implements OnInit, OnDestroy {
     const redirectWin = window.open('about:blank', '_blank');
 
     this.api.impersonateUser(user.id).subscribe({
-      next: (res: any) => {
+      next: (res: { redirectUrl?: string }) => {
         this.toast.success(`Impersonation session initialized for ${user.fullName}.`);
         if (res.redirectUrl) {
           if (redirectWin) redirectWin.location.href = res.redirectUrl;
@@ -399,7 +428,7 @@ export class UsersComponent implements OnInit, OnDestroy {
     this.isLoadingAuditLogs = true;
     this.cdr.markForCheck();
     this.api.getUserAuditLog(userId).subscribe({
-      next: (res: any) => {
+      next: (res: ApiResponse<UserAuditLogEntry[]>) => {
         this.isLoadingAuditLogs = false;
         if (res && res.data) {
           this.userAuditLogs = res.data;
@@ -416,17 +445,20 @@ export class UsersComponent implements OnInit, OnDestroy {
     });
   }
 
-  sendForcePasswordReset(user: any): void {
+  sendForcePasswordReset(user: AdminUser): void {
     this.api.resetUserPassword(user.id).subscribe({
       next: (res) => {
-        this.toast.success(`Force Password Reset Email sent to ${user.email}. Temp Key: ${res.tempPassword || 'SEC-89214'}`);
+        const msg = res?.tempPassword
+          ? `Force Password Reset Email sent to ${user.email}. Temp Key: ${res.tempPassword}`
+          : `Force Password Reset link dispatched to ${user.email}.`;
+        this.toast.success(msg);
         this.cdr.markForCheck();
       },
       error: (err: HttpErrorResponse) => { this.toast.error(err?.error?.message || 'Password reset dispatch failed.'); this.cdr.markForCheck(); }
     });
   }
 
-  async revokeActiveSessions(user: any): Promise<void> {
+  async revokeActiveSessions(user: AdminUser): Promise<void> {
     const confirmed = await this.dialog.warning(
       'Force Logout / Revoke All Sessions',
       `Revoke all active OAuth & JWT refresh tokens for "${user.fullName}"? User will be logged out on all devices.`
@@ -439,7 +471,7 @@ export class UsersComponent implements OnInit, OnDestroy {
     }
   }
 
-  verifyEmailManually(user: any): void {
+  verifyEmailManually(user: AdminUser): void {
     this.api.verifyUserEmail(user.id).subscribe({
       next: () => {
         user.isEmailVerified = true;
@@ -450,7 +482,7 @@ export class UsersComponent implements OnInit, OnDestroy {
     });
   }
 
-  async changeUserRole(user: any, newRole: string): Promise<void> {
+  async changeUserRole(user: AdminUser, newRole: string): Promise<void> {
     if (user.role === newRole) return;
     const confirmed = await this.dialog.confirm({
       title: 'Confirm Role Change',
@@ -474,7 +506,10 @@ export class UsersComponent implements OnInit, OnDestroy {
   }
 
   ngOnInit(): void {
-    this.routeSub = this.route.queryParams.subscribe((params: any) => {
+    // QueryParams subscription with distinctUntilChanged optimization to prevent redundant fetches
+    this.routeSub = this.route.queryParams.pipe(
+      distinctUntilChanged((prev, curr) => JSON.stringify(prev) === JSON.stringify(curr))
+    ).subscribe((params: Params) => {
       this.selectedRole = params['role'] || '';
       this.selectedStatus = params['status'] || '';
       this.search = params['search'] || '';
@@ -493,16 +528,16 @@ export class UsersComponent implements OnInit, OnDestroy {
   }
 
   private updateUrlParams(): void {
-    const queryParams: any = {};
-    if (this.search) queryParams.search = this.search;
-    if (this.selectedRole) queryParams.role = this.selectedRole;
-    if (this.selectedStatus) queryParams.status = this.selectedStatus;
-    if (this.startDate) queryParams.startDate = this.startDate;
-    if (this.endDate) queryParams.endDate = this.endDate;
-    if (this.sortBy && this.sortBy !== 'createdAt' && this.sortBy !== 'newest') queryParams.sort = this.sortBy;
-    if (this.sortOrder && this.sortOrder !== 'desc') queryParams.sortOrder = this.sortOrder;
-    if (this.pagination.page > 1) queryParams.page = this.pagination.page;
-    if (this.pagination.limit && this.pagination.limit !== 10) queryParams.limit = this.pagination.limit;
+    const queryParams: Params = {};
+    if (this.search) queryParams['search'] = this.search;
+    if (this.selectedRole) queryParams['role'] = this.selectedRole;
+    if (this.selectedStatus) queryParams['status'] = this.selectedStatus;
+    if (this.startDate) queryParams['startDate'] = this.startDate;
+    if (this.endDate) queryParams['endDate'] = this.endDate;
+    if (this.sortBy && this.sortBy !== 'createdAt' && this.sortBy !== 'newest') queryParams['sort'] = this.sortBy;
+    if (this.sortOrder && this.sortOrder !== 'desc') queryParams['sortOrder'] = this.sortOrder;
+    if (this.pagination.page > 1) queryParams['page'] = this.pagination.page;
+    if (this.pagination.limit && this.pagination.limit !== 10) queryParams['limit'] = this.pagination.limit;
 
     this.router.navigate([], {
       relativeTo: this.route,
@@ -516,24 +551,18 @@ export class UsersComponent implements OnInit, OnDestroy {
       clearTimeout(this.rowClickTimeout);
     }
     document.body.style.overflow = '';
-    this.searchSub?.unsubscribe();
     this.routeSub?.unsubscribe();
     this.fetchSub?.unsubscribe();
   }
 
-  onSearchInput(val: string): void {
-    this.search = val;
-    this.pagination.page = 1;
-    this.updateUrlParams();
-  }
-
   onSearchChange(query: string): void {
+    // AdminSearchInputComponent already debounced keystrokes by 300ms
     this.search = query;
     this.pagination.page = 1;
     this.updateUrlParams();
   }
 
-  removeFilter(type: 'search' | 'role' | 'status' | 'dateRange'): void {
+  removeFilter(type: string): void {
     if (type === 'search') this.search = '';
     if (type === 'role') this.selectedRole = '';
     if (type === 'status') this.selectedStatus = '';
@@ -552,7 +581,7 @@ export class UsersComponent implements OnInit, OnDestroy {
   }
 
   fetchUsers(): void {
-    const params: any = {
+    const params: Record<string, string | number | boolean | undefined> = {
       page: this.pagination.page,
       limit: this.pagination.limit,
       role: this.selectedRole || undefined,
@@ -561,14 +590,21 @@ export class UsersComponent implements OnInit, OnDestroy {
       sort: this.sortBy,
       sortOrder: this.sortOrder
     };
-    if (this.startDate) params.startDate = this.startDate;
-    if (this.endDate) params.endDate = this.endDate;
+    if (this.startDate) params['startDate'] = this.startDate;
+    if (this.endDate) params['endDate'] = this.endDate;
 
-    const cached = this.swrCache.get<any>('users', params);
+    const cached = this.swrCache.get<ApiResponse<AdminUser[]> & { summary?: UserListSummary }>('users', params);
     if (cached && cached.success) {
       this.users = cached.data || [];
       this.selection.retainOnly(this.users.map(u => u.id));
-      this.pagination = cached.pagination || this.pagination;
+      if (cached.pagination) {
+        this.pagination = {
+          page: cached.pagination.page || this.pagination.page,
+          limit: cached.pagination.limit || this.pagination.limit,
+          total: cached.pagination.total ?? 0,
+          pages: cached.pagination.pages || Math.ceil((cached.pagination.total || 0) / this.pagination.limit) || 1
+        };
+      }
       if (cached.summary) {
         this.globalTotalUsers = cached.summary.totalUsers;
         this.globalAdminCount = cached.summary.totalAdmins;
@@ -587,10 +623,11 @@ export class UsersComponent implements OnInit, OnDestroy {
     this.fetchSub?.unsubscribe();
 
     this.fetchSub = this.api.getUsers(params).pipe(smartLoading(l => { this.isLoading = l; this.cdr.markForCheck(); }, showLoader)).subscribe({
-      next: (res) => {
+      next: (res: UsersListPayload) => {
         this.isInitialLoad = false;
         if (res.success) {
-          this.users = this.sortData(res.data || []);
+          const fetchedUsers = res.data || (res as UserListResponse).users || [];
+          this.users = this.sortData(fetchedUsers);
           this.pagination = {
             page: res.pagination?.page || this.pagination.page,
             limit: res.pagination?.limit || this.pagination.limit,
@@ -651,8 +688,8 @@ export class UsersComponent implements OnInit, OnDestroy {
     ];
   }
 
-  get activeQueryParamsObj(): Record<string, any> {
-    const obj: Record<string, any> = {};
+  get activeQueryParamsObj(): Record<string, string> {
+    const obj: Record<string, string> = {};
     if (this.search) obj['search'] = this.search;
     if (this.selectedRole) obj['role'] = this.selectedRole;
     if (this.selectedStatus) obj['status'] = this.selectedStatus;
@@ -663,7 +700,7 @@ export class UsersComponent implements OnInit, OnDestroy {
     return obj;
   }
 
-  onSavedViewApply(savedParams: any): void {
+  onSavedViewApply(savedParams: Params): void {
     this.search = savedParams?.['search'] || '';
     this.selectedRole = savedParams?.['role'] || '';
     this.selectedStatus = savedParams?.['status'] || '';
@@ -698,14 +735,14 @@ export class UsersComponent implements OnInit, OnDestroy {
     }
   }
 
-  onLimitChange(newLimit: number | any): void {
+  onLimitChange(newLimit: number | string): void {
     this.pagination.limit = Number(newLimit) || 10;
     this.pagination.page = 1;
     this.updateUrlParams();
     this.fetchUsers();
   }
 
-  async toggleActive(user: any): Promise<void> {
+  async toggleActive(user: AdminUser): Promise<void> {
     const isDeactivating = user.isActive;
     const action = isDeactivating ? 'deactivate' : 'activate';
     const confirmed = await this.dialog.confirm({
@@ -817,8 +854,8 @@ export class UsersComponent implements OnInit, OnDestroy {
       page: 1,
       limit: 5000
     }).subscribe({
-      next: (res: any) => {
-        const fullList = res.data || res.users || res || [];
+      next: (res: UsersListPayload | AdminUser[]) => {
+        const fullList = Array.isArray(res) ? res : (res.data || res.users || []);
         if (!fullList.length) {
           this.isExporting = false;
           this.toast.warning('No user records available to export.');
@@ -835,8 +872,8 @@ export class UsersComponent implements OnInit, OnDestroy {
     });
   }
 
-  private exportUserData(data: any[], columnKeys: string[]): void {
-    const columnMap: Record<string, { header: string; extract: (u: any) => any }> = {
+  private exportUserData(data: AdminUser[], columnKeys: string[]): void {
+    const columnMap: Record<string, { header: string; extract: (u: AdminUser) => string | number }> = {
       id: { header: 'ID', extract: u => u.id },
       fullName: { header: 'Full Name', extract: u => u.fullName || '' },
       email: { header: 'Email', extract: u => u.email || '' },
@@ -864,12 +901,12 @@ export class UsersComponent implements OnInit, OnDestroy {
     this.cdr.markForCheck();
   }
 
-  getOpenActionUser(): any | null {
+  getOpenActionUser(): AdminUser | null {
     if (!this.openActionMenuId) return null;
     return this.users.find(u => u.id === this.openActionMenuId) || null;
   }
 
-  getOpenActionItem(): any | null {
+  getOpenActionItem(): AdminUser | null {
     return this.getOpenActionUser();
   }
 

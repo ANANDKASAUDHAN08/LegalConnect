@@ -171,61 +171,20 @@
 
     <!-- --- Line 1: Active Filters Summary (Always visible when filters applied or active) --- -->
     @if (isFilterActive || isPiiColumnVisible || lawyers.length > 0) {
-    <div
-      class="flex items-center justify-between gap-3 text-xs pt-2 border-t border-slate-800/60 flex-wrap min-h-[34px]">
-      <!-- Left Side: Active Filter Badges & Clear Link -->
-      <div class="flex items-center gap-2 flex-wrap min-w-0">
-        @if (isFilterActive) {
-        <span
-          class="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-amber-500/10 border border-amber-500/30 text-amber-300 text-[11px] font-semibold shrink-0">
-          <span class="w-1.5 h-1.5 rounded-full bg-amber-400 animate-pulse"></span>
-          Filtered View Active
-        </span>
-
-        @for (pill of activeFilterPills; track pill.key) {
-        <span
-          class="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-slate-800/90 border border-slate-700/80 text-sky-300 text-[11px] font-medium shadow-sm transition-all hover:border-sky-500/40">
-          <span>{{ pill.label }}</span>
-          <button type="button" (click)="removeFilter(pill.key)"
-            class="hover:text-red-400 text-slate-400 ml-0.5 font-bold transition-colors">
-            ✕
-          </button>
-        </span>
-        }
-
-        <button (click)="resetFilters()"
-          class="text-amber-400 hover:text-amber-300 text-xs font-bold underline transition-colors ml-1"
-          [adminTooltip]="'Clear search query, city & verification filters'">
-          Clear Filters
-        </button>
-        }
-      </div>
-
-      <!-- Right Side: Total Matching Count & PII Reveal Toggle -->
-      <div class="flex items-center gap-3 shrink-0 ml-auto">
-        @if (isFilterActive) {
-        <span class="text-slate-400 text-xs font-medium">
-          Showing <strong class="text-slate-200">{{ pagination.total || lawyers.length }}</strong> matching advocate(s)
-          (filtered from
-          <strong class="text-slate-200">{{ globalTotalLawyers }}</strong> total)
-        </span>
-        } @else {
-        <span class="text-slate-400 text-xs font-medium">
-          Showing all <strong class="text-slate-200">{{ globalTotalLawyers }}</strong> advocates in verification roster
-        </span>
-        }
-
-        @if (isPiiColumnVisible) {
-        <button (click)="toggleAllPii($event)"
-          class="btn flex items-center gap-1.5 text-xs !px-2.5 py-1 h-7 !rounded-lg bg-slate-800/80 hover:bg-slate-700/80 text-slate-300 hover:text-white font-medium border border-slate-700/60 transition-all shadow-sm"
-          [adminTooltip]="piiState.isAllUnmasked ? 'Click to Mask All Details' : 'Click to Reveal All Details'"
-          tooltipPosition="top">
-          <admin-icon [name]="piiState.isAllUnmasked ? 'eye-off' : 'eye'" [size]="12"></admin-icon>
-          <span>{{ piiState.isAllUnmasked ? 'Mask Details' : 'Reveal Details' }}</span>
-        </button>
-        }
-      </div>
-    </div>
+    <admin-active-filters-bar [pills]="activeFilterPills" [isActive]="isFilterActive"
+      [shownCount]="pagination.total || lawyers.length" [totalCount]="globalTotalLawyers"
+      idleEntityLabel="advocates in verification roster" clearTooltip="Clear search query, city & verification filters"
+      (remove)="removeFilter($event)" (clearAll)="resetFilters()">
+      @if (isPiiColumnVisible) {
+      <button rightActions (click)="toggleAllPii($event)"
+        class="btn flex items-center gap-1.5 text-xs !px-2.5 py-1 h-7 !rounded-lg bg-slate-800/80 hover:bg-slate-700/80 text-slate-300 hover:text-white font-medium border border-slate-700/60 transition-all shadow-sm shrink-0"
+        [adminTooltip]="piiState.isAllUnmasked ? 'Click to Mask All Details' : 'Click to Reveal All Details'"
+        tooltipPosition="top">
+        <admin-icon [name]="piiState.isAllUnmasked ? 'eye-off' : 'eye'" [size]="12"></admin-icon>
+        <span>{{ piiState.isAllUnmasked ? 'Mask Details' : 'Reveal Details' }}</span>
+      </button>
+      }
+    </admin-active-filters-bar>
     }
 
     <!-- --- Line 2: Polished Compact Bulk Action Dock (Subtle Tint + Linear Divider) --- -->
@@ -555,9 +514,9 @@
             <td class="p-2.5 text-center whitespace-nowrap" (click)="$event.stopPropagation()">
               <button
                 class="action-menu-btn p-1.5 rounded-lg text-slate-400 hover:text-white hover:bg-slate-800 transition-colors"
-                (click)="toggleActionMenu(l.id, $any($event.currentTarget), $event)"
+                (click)="toggleActionMenu(l.id, $event.currentTarget, $event)"
                 [adminTooltip]="'Open advocate management menu'" tooltipPosition="left">
-                <admin-icon name="more-horizontal" [size]="16"></admin-icon>
+                <admin-icon name="more-vertical" [size]="16"></admin-icon>
               </button>
             </td>
           </tr>
@@ -588,7 +547,7 @@
       <div class="flex items-center gap-3">
         <div
           class="w-10 h-10 rounded-full bg-gradient-to-tr from-indigo-600 to-cyan-500 text-white font-extrabold text-base flex items-center justify-center shadow-md shrink-0">
-          {{ selectedLawyerForReview.fullName?.charAt(0) }}
+          {{ selectedLawyerForReview.fullName.charAt(0) }}
         </div>
         <div class="flex flex-col">
           <div class="flex items-center gap-2">
@@ -1083,7 +1042,7 @@
         <span>Close Drawer</span>
       </button>
       <button class="btn btn-primary text-xs px-4 py-2 flex items-center gap-1.5 shadow-md"
-        (click)="openEditModal(selectedLawyerDetail.user); closeViewModal()"
+        (click)="openEditModal(selectedLawyerDetail.user || selectedLawyerDetail); closeViewModal()"
         [adminTooltip]="'Edit advocate profile specifications & credentials'" tooltipPosition="top">
         <admin-icon name="edit" [size]="13"></admin-icon>
         <span>Edit Specifications</span>

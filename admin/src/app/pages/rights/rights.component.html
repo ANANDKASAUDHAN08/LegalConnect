@@ -164,7 +164,7 @@
         </div>
 
         <!-- Category Filter -->
-        <select [value]="selectedCategory()" (change)="setCategory($any($event.target).value)"
+        <select #rightsCatSelect [value]="selectedCategory()" (change)="setCategory(rightsCatSelect.value)"
           class="px-3 py-2 rounded-xl bg-slate-800/80 border border-white/10 text-xs text-slate-300 outline-none cursor-pointer focus:border-indigo-500 transition">
           <option *ngFor="let cat of categories" [value]="cat">{{ cat }}</option>
         </select>
@@ -421,34 +421,39 @@
         <div class="glass-card p-4 rounded-xl border border-blue-500/20 bg-slate-900/70 shadow-lg">
           <div class="text-[10px] font-bold text-slate-400 uppercase tracking-wider">Total Citizen Queries</div>
           <div class="text-2xl font-black text-blue-400 mt-1">
-            {{ analyticsData()?.totalSearches || '14,890' }}
+            {{ analyticsData()?.totalSearches ?? 0 }}
           </div>
-          <div class="text-[10px] text-slate-500 mt-0.5">Across all 39 Codified Rights</div>
+          <div class="text-[10px] text-slate-500 mt-0.5">
+            Across all {{ analyticsData()?.summary?.totalCodified ?? 0 }} Codified Rights (30d)
+          </div>
         </div>
 
         <div class="glass-card p-4 rounded-xl border border-rose-500/20 bg-slate-900/70 shadow-lg">
           <div class="text-[10px] font-bold text-slate-400 uppercase tracking-wider">Top Confrontation Domain</div>
           <div class="text-base font-black text-rose-400 mt-1 truncate">
-            {{ analyticsData()?.topCategory || 'Police & Criminal Justice' }}
+            {{ analyticsData()?.topCategory || 'No telemetry yet' }}
           </div>
-          <div class="text-[10px] text-slate-500 mt-0.5">38% of crisis mode activations</div>
+          <div class="text-[10px] text-slate-500 mt-0.5">
+            {{ analyticsData()?.topCategoryShare ? (analyticsData()?.topCategoryShare + '% of recorded citizen queries')
+            : 'Awaiting citizen search activity' }}
+          </div>
         </div>
 
         <div class="glass-card p-4 rounded-xl border border-emerald-500/20 bg-slate-900/70 shadow-lg">
-          <div class="text-[10px] font-bold text-slate-400 uppercase tracking-wider">Notices Generated &amp; Served
+          <div class="text-[10px] font-bold text-slate-400 uppercase tracking-wider">Notices &amp; Briefs Generated
           </div>
           <div class="text-2xl font-black text-emerald-400 mt-1">
-            {{ analyticsData()?.totalNoticeDownloads || '3,420' }}
+            {{ analyticsData()?.totalNoticeDownloads ?? 0 }}
           </div>
-          <div class="text-[10px] text-slate-500 mt-0.5">Court-tested legal notices dispatched</div>
+          <div class="text-[10px] text-slate-500 mt-0.5">Dossiers &amp; notice dispatches recorded</div>
         </div>
 
         <div class="glass-card p-4 rounded-xl border border-amber-500/20 bg-slate-900/70 shadow-lg">
           <div class="text-[10px] font-bold text-slate-400 uppercase tracking-wider">Uncodified Demand Gaps</div>
           <div class="text-2xl font-black text-amber-400 mt-1">
-            {{ analyticsData()?.uncodifiedGaps?.length || 4 }}
+            {{ analyticsData()?.uncodifiedGaps?.length ?? 0 }}
           </div>
-          <div class="text-[10px] text-slate-500 mt-0.5">Emerging areas awaiting codification</div>
+          <div class="text-[10px] text-slate-500 mt-0.5">Zero-match citizen searches (30d)</div>
         </div>
       </div>
 
@@ -462,18 +467,15 @@
               <h3 class="text-sm font-bold text-slate-100 uppercase tracking-wider m-0">Top Queried Citizen Topics</h3>
               <p class="text-xs text-slate-400 mt-0.5 m-0">Most searched citizen safeguards in past 30 days</p>
             </div>
-            <span class="text-[10px] text-indigo-400 font-mono font-bold">Live Ranking</span>
+            <span class="text-[10px] font-mono font-bold"
+              [ngClass]="analyticsData()?.telemetryActive ? 'text-indigo-400' : 'text-slate-500'">
+              {{ analyticsData()?.telemetryActive ? 'DB Live Ranking' : 'Awaiting Events' }}
+            </span>
           </div>
 
-          <div class="space-y-3">
-            <div *ngFor="let topic of (analyticsData()?.topQueries || [
-              { query: 'Police arrest without memo BNSS 35', count: 4120, pct: 95 },
-              { query: 'Traffic towing with passenger inside car', count: 2980, pct: 82 },
-              { query: 'Cyber debit freeze 1930 innocent P2P recipient', count: 2540, pct: 74 },
-              { query: 'Landlord utility cut off electricity water', count: 2110, pct: 68 },
-              { query: 'Hospital refusing emergency without advance deposit', count: 1840, pct: 59 },
-              { query: 'Cheque bounce 138 demand notice drafting', count: 1300, pct: 45 }
-            ]); let i = index" class="p-3 rounded-xl bg-slate-800/60 border border-white/5 space-y-1.5">
+          <div class="space-y-3" *ngIf="(analyticsData()?.topQueries || []).length > 0; else noQueriesTpl">
+            <div *ngFor="let topic of (analyticsData()?.topQueries || []); let i = index"
+              class="p-3 rounded-xl bg-slate-800/60 border border-white/5 space-y-1.5">
               <div class="flex items-center justify-between text-xs">
                 <div class="flex items-center gap-2">
                   <span
@@ -488,6 +490,13 @@
               </div>
             </div>
           </div>
+          <ng-template #noQueriesTpl>
+            <div
+              class="p-6 rounded-xl bg-slate-800/40 border border-dashed border-white/10 text-center text-xs text-slate-400">
+              No citizen searches or right views logged in the last 30 days yet. Telemetry populates automatically from
+              public citizen interactions.
+            </div>
+          </ng-template>
         </div>
 
         <!-- Column 2: Uncodified Legal Query Gaps -->
@@ -498,24 +507,21 @@
               <p class="text-xs text-slate-400 mt-0.5 m-0">Citizen searches with 0 exact statutory match (Emerging
                 Demand)</p>
             </div>
-            <span class="px-2 py-0.5 rounded text-[10px] font-black bg-amber-500/20 text-amber-300">Action
-              Required</span>
+            <span class="px-2 py-0.5 rounded text-[10px] font-black bg-amber-500/20 text-amber-300">
+              {{ (analyticsData()?.uncodifiedGaps || []).length > 0 ? 'Action Required' : 'Clear' }}
+            </span>
           </div>
 
-          <div class="space-y-3">
-            <div *ngFor="let gap of (analyticsData()?.uncodifiedGaps || [
-              { query: 'RWA society banning bachelor tenants from gym and lift', category: 'Tenancy & Housing', searches: 340, text: 'Model Tenancy Act 2021 & Supreme Court rulings prohibit discriminatory RWA bye-laws against single/bachelor tenants for common amenities.' },
-              { query: 'EV scooter battery fire manufacturer refund refusal', category: 'Consumer Protection', searches: 285, text: 'Consumer Protection E-Commerce Rules & Central Motor Vehicles Rules mandate full product replacement or refund for manufacturing defect fires.' },
-              { query: 'Builder delay in handing over occupancy certificate and RERA NOC', category: 'Real Estate / RERA', searches: 240, text: 'RERA Section 18 mandates monthly interest payout by promoter for delayed occupancy certificate.' },
-              { query: 'Airport security forcing laptop unlocking without search warrant', category: 'Constitutional Liberties', searches: 190, text: 'BCAS guidelines and Article 21 right to digital privacy prohibit arbitrary device search without registered suspicion memo.' }
-            ])" class="p-3.5 rounded-xl bg-slate-800/60 border border-amber-500/20 space-y-2">
+          <div class="space-y-3" *ngIf="(analyticsData()?.uncodifiedGaps || []).length > 0; else noGapsTpl">
+            <div *ngFor="let gap of (analyticsData()?.uncodifiedGaps || [])"
+              class="p-3.5 rounded-xl bg-slate-800/60 border border-amber-500/20 space-y-2">
               <div class="flex items-start justify-between gap-2">
                 <div class="space-y-0.5">
                   <div class="text-xs font-bold text-slate-100">"{{ gap.query }}"</div>
                   <div class="text-[10px] text-amber-400 font-semibold">{{ gap.category }} &bull; {{ gap.searches }}
                     unmet citizen searches</div>
                 </div>
-                <button (click)="aiInputText.set(gap.text); openAiModal()"
+                <button (click)="aiInputText.set(gap.text || gap.query); openAiModal()"
                   class="px-2.5 py-1 rounded-lg text-[10px] font-bold bg-indigo-600 hover:bg-indigo-700 text-white border-0 cursor-pointer flex items-center gap-1 transition shrink-0">
                   <admin-icon name="sparkles" [size]="11"></admin-icon>
                   <span>AI Codify</span>
@@ -526,6 +532,12 @@
               </p>
             </div>
           </div>
+          <ng-template #noGapsTpl>
+            <div
+              class="p-6 rounded-xl bg-slate-800/40 border border-dashed border-white/10 text-center text-xs text-slate-400">
+              Zero unmet citizen search gaps recorded in the last 30 days.
+            </div>
+          </ng-template>
         </div>
 
       </div>

@@ -7,9 +7,9 @@ import { SkeletonComponent } from '../../shared/components/skeleton/skeleton.com
 import { TooltipDirective } from '../../shared/directives/tooltip.directive';
 import { ToastService } from '../../shared/services/toast.service';
 import { DialogService } from '../../shared/services/dialog.service';
-import { ActivatedRoute, Router } from '@angular/router';
-import { Subject } from 'rxjs';
-import { debounceTime, distinctUntilChanged } from 'rxjs/operators';
+import { ActivatedRoute, Params, Router } from '@angular/router';
+import { Subscription } from 'rxjs';
+import { distinctUntilChanged } from 'rxjs/operators';
 import { SelectComponent, SelectOption } from '../../shared/components/select/select.component';
 import { smartLoading } from '../../core/utils/smart-loading.operator';
 import { CsvExporter } from '../../core/utils/csv-exporter';
@@ -17,16 +17,68 @@ import { AvatarService } from '../../shared/services/avatar.service';
 import { PaginationComponent } from '../../shared/components/pagination/pagination.component';
 import { ActionMenuComponent } from '../../shared/components/action-menu/action-menu.component';
 import { ColumnCustomizerComponent, ColumnDef } from '../../shared/components/column-customizer/column-customizer.component';
-import { AdminSearchInputComponent, AdminSortHeaderComponent, AdminEmptyStateComponent } from '../../shared/components/data-table/data-table-helpers.component';
+import { AdminSearchInputComponent, AdminEmptyStateComponent } from '../../shared/components/data-table/data-table-helpers.component';
 import { ExportModalComponent, ExportConfig } from '../../shared/components/export-modal/export-modal.component';
 import { DateRangePickerComponent, DateRangeEvent } from '../../shared/components/date-range-picker/date-range-picker.component';
 import { TableSelection, sortByField, handleTableKeyboardNav } from '../../core/utils/table.utils';
 import { SwrCacheService } from '../../core/services/admin-swr-cache.service';
 import { maskPhone, maskEmail, PiiMaskState } from '../../core/utils/security-utils';
 import { AdminIconComponent } from '../../shared/components/icon/icon.component';
-import { AdminLawyerProfile, ApiResponse, LawyerListResponse } from '../../core/models/admin.models';
+import { AdminActionResponse, AdminLawyerProfile, AdminLawyerItem, ApiResponse, LawyerListResponse, LawyerListSummary } from '../../core/models/admin.models';
 
 import { AdminSavedViewsComponent } from '../../shared/components/saved-views/saved-views.component';
+import { AdminActiveFiltersBarComponent } from '../../shared/components/active-filters-bar/active-filters-bar.component';
+
+interface DetailedLawyerProfile extends AdminLawyerProfile {
+  barCardUrl?: string;
+  documentUrl?: string;
+  copCertificateUrl?: string;
+  copUrl?: string;
+  degreeCertificateUrl?: string;
+  degreeUrl?: string;
+}
+
+interface DetailedLawyerItem extends AdminLawyerItem {
+  userId?: number;
+  documentUrl?: string;
+  profile?: DetailedLawyerProfile | null;
+  user?: DetailedLawyerItem;
+}
+
+interface LawyerColumnVisibility {
+  barCouncil: boolean;
+  profile: boolean;
+  specialization: boolean;
+  cityExp: boolean;
+  performanceFee: boolean;
+  status: boolean;
+  [key: string]: boolean;
+}
+
+interface RegistryVerificationResult {
+  standingStatus?: string;
+  stateCouncil?: string;
+  verified?: boolean;
+  [key: string]: unknown;
+}
+
+interface LawyerAuditLogEntry {
+  id?: number | string;
+  action?: string;
+  performedBy?: string;
+  adminEmail?: string;
+  remarks?: string;
+  notes?: string;
+  createdAt?: string;
+  timestamp?: string;
+}
+
+interface LawyerDetailResponse {
+  success?: boolean;
+  data?: DetailedLawyerItem;
+}
+
+type LawyersListPayload = (ApiResponse<AdminLawyerItem[]> & { summary?: LawyerListSummary; lawyers?: AdminLawyerItem[] }) | LawyerListResponse;
 
 @Component({
   selector: 'admin-lawyers',
@@ -41,12 +93,12 @@ import { AdminSavedViewsComponent } from '../../shared/components/saved-views/sa
     ActionMenuComponent,
     ColumnCustomizerComponent,
     AdminSearchInputComponent,
-    AdminSortHeaderComponent,
     AdminEmptyStateComponent,
     ExportModalComponent,
     DateRangePickerComponent,
     AdminSavedViewsComponent,
-    AdminIconComponent
+    AdminIconComponent,
+    AdminActiveFiltersBarComponent
   ],
   templateUrl: './lawyers.component.html',
   styleUrl: './lawyers.component.scss',
@@ -69,11 +121,12 @@ export class LawyersComponent implements OnInit, OnDestroy {
     this.piiState.toggleAll(event);
   }
 
-  lawyers: any[] = [];
+  lawyers: AdminLawyerItem[] = [];
   isLoading = false;
   isInitialLoad = true;
   search = '';
-  private searchSubject$ = new Subject<string>();
+  private routeSub?: Subscription;
+  private fetchSub?: Subscription;
   verificationFilter = '';
   selectedCity = '';
   selectedCourtCategory = '';
@@ -89,7 +142,7 @@ export class LawyersComponent implements OnInit, OnDestroy {
     { key: 'performanceFee', label: 'Performance & Fee' },
     { key: 'status', label: 'Verification Status' }
   ];
-  columnVisibility: any = {
+  columnVisibility: LawyerColumnVisibility = {
     barCouncil: true,
     profile: true,
     specialization: true,
@@ -129,7 +182,7 @@ export class LawyersComponent implements OnInit, OnDestroy {
     return raw.trim();
   }
 
-  private buildDynamicCityOptions(fetchedData?: any[], summaryMeta?: any): void {
+  private buildDynamicCityOptions(fetchedData?: AdminLawyerItem[], summaryMeta?: LawyerListSummary): void {
     this.cityCountMap.clear();
 
     if (summaryMeta && summaryMeta.cityCounts && typeof summaryMeta.cityCounts === 'object') {
@@ -212,11 +265,11 @@ export class LawyersComponent implements OnInit, OnDestroy {
     pages: 1
   };
 
-  selectedLawyerDetail: any = null;
+  selectedLawyerDetail: DetailedLawyerItem | null = null;
 
   // Document Verification Drawer State
   isPreviewDrawerOpen = false;
-  selectedLawyerForReview: any = null;
+  selectedLawyerForReview: DetailedLawyerItem | null = null;
   activeDocType: 'bar_card' | 'cop' | 'degree' | 'pan' | 'audit_trail' = 'bar_card';
   documentZoom = 100;
   documentRotation = 0;
@@ -233,8 +286,8 @@ export class LawyersComponent implements OnInit, OnDestroy {
 
   // Enterprise Feature State
   isVerifyingRegistry = false;
-  registryResult: any = null;
-  lawyerAuditLogs: any[] = [];
+  registryResult: RegistryVerificationResult | null = null;
+  lawyerAuditLogs: LawyerAuditLogEntry[] = [];
   isLoadingAuditLogs = false;
 
   rejectionOptions = [
@@ -253,8 +306,8 @@ export class LawyersComponent implements OnInit, OnDestroy {
     { label: 'Document image missing or truncated', value: 'Document image missing or truncated', icon: 'file-text', color: '#ef4444' }
   ];
 
-  editingLawyer: any = null;
-  editForm: any = {};
+  editingLawyer: AdminLawyerItem | null = null;
+  editForm: Partial<AdminLawyerProfile> & Record<string, unknown> = {};
 
   selection = new TableSelection<number>();
 
@@ -309,10 +362,14 @@ export class LawyersComponent implements OnInit, OnDestroy {
   }
 
   resetColumnVisibility(): void {
-    const keys = Object.keys(this.columnVisibility);
-    const reset: Record<string, boolean> = {};
-    keys.forEach(k => reset[k] = true);
-    this.columnVisibility = reset;
+    this.columnVisibility = {
+      barCouncil: true,
+      profile: true,
+      specialization: true,
+      cityExp: true,
+      performanceFee: true,
+      status: true
+    };
     this.cdr.markForCheck();
   }
 
@@ -325,10 +382,17 @@ export class LawyersComponent implements OnInit, OnDestroy {
   }
 
   onColumnVisibilityChange(updated: Record<string, boolean>): void {
-    this.columnVisibility = updated;
+    this.columnVisibility = {
+      barCouncil: !!updated['barCouncil'],
+      profile: !!updated['profile'],
+      specialization: !!updated['specialization'],
+      cityExp: !!updated['cityExp'],
+      performanceFee: !!updated['performanceFee'],
+      status: !!updated['status']
+    };
   }
 
-  toggleActionMenu(id: number, buttonEl: HTMLElement, event: Event): void {
+  toggleActionMenu(id: number, buttonEl: EventTarget | null, event: Event): void {
     event.stopPropagation();
     if (this.openActionMenuId === id) {
       this.openActionMenuId = null;
@@ -336,7 +400,7 @@ export class LawyersComponent implements OnInit, OnDestroy {
       return;
     }
     this.openActionMenuId = id;
-    if (this.actionMenuRef) {
+    if (this.actionMenuRef && buttonEl instanceof HTMLElement) {
       this.actionMenuRef.openAt(buttonEl);
     }
     this.cdr.markForCheck();
@@ -347,12 +411,12 @@ export class LawyersComponent implements OnInit, OnDestroy {
     this.cdr.markForCheck();
   }
 
-  getOpenActionLawyer(): any | null {
+  getOpenActionLawyer(): AdminLawyerItem | null {
     if (!this.openActionMenuId) return null;
     return this.lawyers.find(l => l.id === this.openActionMenuId) || null;
   }
 
-  getOpenActionItem(): any | null {
+  getOpenActionItem(): AdminLawyerItem | null {
     return this.getOpenActionLawyer();
   }
 
@@ -387,13 +451,13 @@ export class LawyersComponent implements OnInit, OnDestroy {
     this.onFilterChange();
   }
 
-  sortData(list: any[]): any[] {
+  sortData(list: AdminLawyerItem[]): AdminLawyerItem[] {
     return sortByField(list, this.sortBy, this.sortOrder, {
-      barCouncil: (l: any) => l.profile?.barCouncilLicenseNumber || l.profile?.barCouncilNumber || '',
-      profile: (l: any) => l.fullName || '',
-      cityExp: (l: any) => l.profile?.experienceYears || 0,
-      performanceFee: (l: any) => l.profile?.consultationFee || 0,
-      status: (l: any) => l.profile?.isVerified ? 1 : 0
+      barCouncil: (l: AdminLawyerItem) => l.profile?.barCouncilLicenseNumber || l.profile?.barCouncilNumber || '',
+      profile: (l: AdminLawyerItem) => l.fullName || '',
+      cityExp: (l: AdminLawyerItem) => l.profile?.experienceYears || 0,
+      performanceFee: (l: AdminLawyerItem) => l.profile?.consultationFee || 0,
+      status: (l: AdminLawyerItem) => l.profile?.isVerified ? 1 : 0
     });
   }
   onSortChange(event: { key: string; order: 'asc' | 'desc' }): void {
@@ -420,9 +484,9 @@ export class LawyersComponent implements OnInit, OnDestroy {
     this.onFilterChange();
   }
 
-  private rowClickTimeout: any = null;
+  private rowClickTimeout: ReturnType<typeof setTimeout> | null = null;
 
-  onRowClick(id: any): void {
+  onRowClick(id: number): void {
     if (this.rowClickTimeout) {
       clearTimeout(this.rowClickTimeout);
     }
@@ -433,7 +497,7 @@ export class LawyersComponent implements OnInit, OnDestroy {
     }, 250);
   }
 
-  onRowDblClick(lawyer: any): void {
+  onRowDblClick(lawyer: DetailedLawyerItem): void {
     if (this.rowClickTimeout) {
       clearTimeout(this.rowClickTimeout);
       this.rowClickTimeout = null;
@@ -442,7 +506,7 @@ export class LawyersComponent implements OnInit, OnDestroy {
   }
 
   // Document Viewer & Enterprise Feature Helpers
-  openDocumentDrawer(lawyer: any): void {
+  openDocumentDrawer(lawyer: AdminLawyerItem): void {
     this.selectedLawyerForReview = lawyer;
     this.activeDocType = 'bar_card';
     this.documentZoom = 100;
@@ -473,7 +537,7 @@ export class LawyersComponent implements OnInit, OnDestroy {
     this.isLoadingAuditLogs = true;
     this.cdr.markForCheck();
     this.api.getLawyerAuditLogs(id).subscribe({
-      next: (res: any) => {
+      next: (res: ApiResponse<LawyerAuditLogEntry[]>) => {
         this.isLoadingAuditLogs = false;
         this.lawyerAuditLogs = res.data || [];
         this.cdr.markForCheck();
@@ -490,7 +554,7 @@ export class LawyersComponent implements OnInit, OnDestroy {
     this.isVerifyingRegistry = true;
     this.cdr.markForCheck();
     this.api.verifyBarRegistry(id).subscribe({
-      next: (res: any) => {
+      next: (res: RegistryVerificationResult) => {
         this.isVerifyingRegistry = false;
         this.registryResult = res;
         this.toast.success(`Bar Council Master Registry verified: ${res.standingStatus}`);
@@ -507,7 +571,7 @@ export class LawyersComponent implements OnInit, OnDestroy {
 
   dispatchCopRenewalNotice(id: number): void {
     this.api.dispatchCopRenewalNotice(id).subscribe({
-      next: (res: any) => { this.toast.success(res.message || 'COP Renewal notice email dispatched.'); this.cdr.markForCheck(); },
+      next: (res: AdminActionResponse) => { this.toast.success(res.message || 'COP Renewal notice email dispatched.'); this.cdr.markForCheck(); },
       error: (err: HttpErrorResponse) => { this.toast.error(err?.error?.message || 'Failed to dispatch renewal notice.'); this.cdr.markForCheck(); }
     });
   }
@@ -570,7 +634,7 @@ export class LawyersComponent implements OnInit, OnDestroy {
     });
   }
 
-  async toggleVerification(lawyer: any): Promise<void> {
+  async toggleVerification(lawyer: AdminLawyerItem): Promise<void> {
     if (!lawyer) return;
     const isCurrentlyVerified = lawyer.profile?.isVerified;
     const nextState = !isCurrentlyVerified;
@@ -624,16 +688,16 @@ export class LawyersComponent implements OnInit, OnDestroy {
     });
   }
 
-  getSpecializationList(specStr: string): string[] {
+  getSpecializationList(specStr?: string): string[] {
     if (!specStr) return ['General Practice'];
     return specStr.split(',').map(s => s.trim()).filter(Boolean);
   }
 
-  getRating(l: any): number {
-    return l.rating || l.avgRating || 0;
+  getRating(l?: AdminLawyerItem): number {
+    return l?.rating || l?.avgRating || 0;
   }
 
-  computeAvgRating(data: any[]): string {
+  computeAvgRating(data: AdminLawyerItem[]): string {
     if (!data || data.length === 0) return '0.0';
     const ratings = data.map(l => Number(l.rating || l.avgRating || l.profile?.rating || 0)).filter(r => r > 0);
     if (ratings.length === 0) return '0.0';
@@ -641,12 +705,12 @@ export class LawyersComponent implements OnInit, OnDestroy {
     return (sum / ratings.length).toFixed(1);
   }
 
-  getSla(l: any): number {
-    return l.sla || 0;
+  getSla(l?: AdminLawyerItem): number {
+    return l?.sla || 0;
   }
 
-  getDisputes(l: any): number {
-    return l.disputeCount || 0;
+  getDisputes(l?: AdminLawyerItem): number {
+    return l?.disputeCount || 0;
   }
 
   async bulkVerifyLawyers(targetStatus: boolean): Promise<void> {
@@ -666,7 +730,7 @@ export class LawyersComponent implements OnInit, OnDestroy {
     const ids = this.selection.toArray();
 
     this.api.bulkVerifyLawyers(ids, targetStatus).subscribe({
-      next: (res: any) => {
+      next: (res: AdminActionResponse) => {
         this.swrCache.invalidate('lawyers');
         this.toast.success(res.message || `Bulk ${action} applied to ${ids.length} selected lawyer profiles.`);
         this.selection.clear();
@@ -706,8 +770,8 @@ export class LawyersComponent implements OnInit, OnDestroy {
       page: 1,
       limit: 5000
     }).subscribe({
-      next: (res: any) => {
-        const fullList = res.data || res.lawyers || res || [];
+      next: (res: LawyersListPayload | AdminLawyerItem[]) => {
+        const fullList = Array.isArray(res) ? res : (res.data || res.lawyers || []);
         if (!fullList.length) {
           this.isExporting = false;
           this.toast.warning('No lawyer records available to export.');
@@ -724,8 +788,8 @@ export class LawyersComponent implements OnInit, OnDestroy {
     });
   }
 
-  private exportLawyerData(data: any[], columnKeys: string[]): void {
-    const columnMap: Record<string, { header: string; extract: (l: any) => any }> = {
+  private exportLawyerData(data: AdminLawyerItem[], columnKeys: string[]): void {
+    const columnMap: Record<string, { header: string; extract: (l: AdminLawyerItem) => string | number }> = {
       id: { header: 'ID', extract: l => l.id },
       fullName: { header: 'Full Name', extract: l => l.fullName || '' },
       email: { header: 'Email', extract: l => l.email || '' },
@@ -761,20 +825,22 @@ export class LawyersComponent implements OnInit, OnDestroy {
       clearTimeout(this.rowClickTimeout);
     }
     document.body.style.overflow = '';
+    this.routeSub?.unsubscribe();
+    this.fetchSub?.unsubscribe();
   }
 
   private updateUrlParams(): void {
-    const queryParams: any = {};
-    if (this.search) queryParams.search = this.search;
-    if (this.verificationFilter) queryParams.isVerified = this.verificationFilter;
-    if (this.selectedCity) queryParams.city = this.selectedCity;
-    if (this.selectedCourtCategory) queryParams.courtCategory = this.selectedCourtCategory;
-    if (this.startDate) queryParams.startDate = this.startDate;
-    if (this.endDate) queryParams.endDate = this.endDate;
-    if (this.sortBy && this.sortBy !== 'createdAt') queryParams.sort = this.sortBy;
-    if (this.sortOrder && this.sortOrder !== 'desc') queryParams.sortOrder = this.sortOrder;
-    if (this.pagination.page > 1) queryParams.page = this.pagination.page;
-    if (this.pagination.limit && this.pagination.limit !== 10) queryParams.limit = this.pagination.limit;
+    const queryParams: Params = {};
+    if (this.search) queryParams['search'] = this.search;
+    if (this.verificationFilter) queryParams['isVerified'] = this.verificationFilter;
+    if (this.selectedCity) queryParams['city'] = this.selectedCity;
+    if (this.selectedCourtCategory) queryParams['courtCategory'] = this.selectedCourtCategory;
+    if (this.startDate) queryParams['startDate'] = this.startDate;
+    if (this.endDate) queryParams['endDate'] = this.endDate;
+    if (this.sortBy && this.sortBy !== 'createdAt') queryParams['sort'] = this.sortBy;
+    if (this.sortOrder && this.sortOrder !== 'desc') queryParams['sortOrder'] = this.sortOrder;
+    if (this.pagination.page > 1) queryParams['page'] = this.pagination.page;
+    if (this.pagination.limit && this.pagination.limit !== 10) queryParams['limit'] = this.pagination.limit;
 
     this.router.navigate([], {
       relativeTo: this.route,
@@ -791,8 +857,8 @@ export class LawyersComponent implements OnInit, OnDestroy {
     ];
   }
 
-  get activeQueryParamsObj(): Record<string, any> {
-    const obj: Record<string, any> = {};
+  get activeQueryParamsObj(): Record<string, string> {
+    const obj: Record<string, string> = {};
     if (this.search) obj['search'] = this.search;
     if (this.verificationFilter) obj['isVerified'] = this.verificationFilter;
     if (this.selectedCity) obj['city'] = this.selectedCity;
@@ -804,7 +870,7 @@ export class LawyersComponent implements OnInit, OnDestroy {
     return obj;
   }
 
-  onSavedViewApply(savedParams: any): void {
+  onSavedViewApply(savedParams: Params): void {
     this.search = savedParams?.['search'] || '';
     this.verificationFilter = savedParams?.['isVerified'] || '';
     this.selectedCity = savedParams?.['city'] || '';
@@ -829,7 +895,10 @@ export class LawyersComponent implements OnInit, OnDestroy {
   ngOnInit(): void {
     this.buildDynamicCityOptions();
 
-    this.route.queryParams.subscribe((params: any) => {
+    // QueryParams subscription with distinctUntilChanged optimization to prevent redundant fetches
+    this.routeSub = this.route.queryParams.pipe(
+      distinctUntilChanged((prev, curr) => JSON.stringify(prev) === JSON.stringify(curr))
+    ).subscribe((params: Params) => {
       this.search = params['search'] || '';
       this.verificationFilter = params['isVerified'] || '';
       this.selectedCity = params['city'] || '';
@@ -850,19 +919,14 @@ export class LawyersComponent implements OnInit, OnDestroy {
     });
   }
 
-  onSearchInput(val: string): void {
-    this.search = val;
-    this.pagination.page = 1;
-    this.updateUrlParams();
-  }
-
   onSearchChange(query: string): void {
+    // AdminSearchInputComponent already debounced keystrokes by 300ms
     this.search = query;
     this.pagination.page = 1;
     this.updateUrlParams();
   }
 
-  removeFilter(type: 'search' | 'verification' | 'city' | 'court' | 'dateRange'): void {
+  removeFilter(type: string): void {
     if (type === 'search') this.search = '';
     if (type === 'verification') this.verificationFilter = '';
     if (type === 'city') this.selectedCity = '';
@@ -898,35 +962,45 @@ export class LawyersComponent implements OnInit, OnDestroy {
     };
 
     // SWR Cache Hydration (0ms Instant Render)
-    const cached = this.swrCache.get<any>('lawyers', params);
+    const cached = this.swrCache.get<ApiResponse<AdminLawyerItem[]> & { summary?: LawyerListSummary; lawyers?: AdminLawyerItem[] }>('lawyers', params);
     if (cached) {
-      this.lawyers = this.sortData(cached.data);
-      this.buildDynamicCityOptions(cached.data, cached.summary);
-      this.pagination = { ...cached.pagination };
+      const cachedList: AdminLawyerItem[] = cached.data || cached.lawyers || [];
+      this.lawyers = this.sortData(cachedList);
+      this.buildDynamicCityOptions(cachedList, cached.summary);
+      if (cached.pagination) {
+        this.pagination = {
+          page: cached.pagination.page || this.pagination.page,
+          limit: cached.pagination.limit || this.pagination.limit,
+          total: cached.pagination.total ?? 0,
+          pages: cached.pagination.pages || Math.ceil((cached.pagination.total || 0) / this.pagination.limit) || 1
+        };
+      }
       if (cached.summary) {
         this.globalTotalLawyers = cached.summary.totalLawyers || this.globalTotalLawyers;
         this.globalPendingCount = cached.summary.pendingCount || this.globalPendingCount;
         this.globalVerifiedCount = cached.summary.verifiedCount || this.globalVerifiedCount;
-        this.globalPlatformRating = cached.summary.platformRating ? Number(cached.summary.platformRating).toFixed(1) : this.computeAvgRating(cached.data);
+        this.globalPlatformRating = cached.summary.platformRating ? Number(cached.summary.platformRating).toFixed(1) : this.computeAvgRating(cachedList);
       }
       this.isInitialLoad = false;
       this.cdr.markForCheck();
     }
 
-    this.api.getLawyers(params).pipe(smartLoading(l => { this.isLoading = l; this.cdr.markForCheck(); }, isFirstTime && !cached)).subscribe({
-      next: (res: any) => {
+    this.fetchSub?.unsubscribe();
+
+    this.fetchSub = this.api.getLawyers(params).pipe(smartLoading(l => { this.isLoading = l; this.cdr.markForCheck(); }, isFirstTime && !cached)).subscribe({
+      next: (res: LawyersListPayload) => {
         this.isInitialLoad = false;
-        let fetchedData = res.data || res.lawyers || res || [];
+        let fetchedData: AdminLawyerItem[] = res.data || (res as LawyerListResponse).lawyers || (Array.isArray(res) ? res : []);
 
         // Apply client-side date range filtering as a fallback if backend did not filter
         if (this.dateFrom || this.dateTo) {
           if (this.dateFrom) {
             const fromTime = new Date(this.dateFrom).getTime();
-            fetchedData = fetchedData.filter((l: any) => new Date(l.createdAt || l.profile?.createdAt || 0).getTime() >= fromTime);
+            fetchedData = fetchedData.filter(l => new Date(l.createdAt || l.profile?.createdAt || 0).getTime() >= fromTime);
           }
           if (this.dateTo) {
             const toTime = new Date(this.dateTo).setHours(23, 59, 59, 999);
-            fetchedData = fetchedData.filter((l: any) => new Date(l.createdAt || l.profile?.createdAt || 0).getTime() <= toTime);
+            fetchedData = fetchedData.filter(l => new Date(l.createdAt || l.profile?.createdAt || 0).getTime() <= toTime);
           }
         }
 
@@ -950,10 +1024,10 @@ export class LawyersComponent implements OnInit, OnDestroy {
           this.globalTotalLawyers = res.summary.totalLawyers || this.lawyers.length;
           this.globalPendingCount = res.summary.pendingCount || 0;
           this.globalVerifiedCount = res.summary.verifiedCount || 0;
-          this.globalPlatformRating = res.summary.platformRating ? Number(res.summary.platformRating).toFixed(1) : this.computeAvgRating(fetchedData);
+          this.globalPlatformRating = res.summary.platformRating ? Number(res.summary.platformRating).toFixed(1) : this.computeAvgRating(this.lawyers);
           this.updateDropdownCounts();
         } else {
-          this.globalPlatformRating = this.computeAvgRating(fetchedData);
+          this.globalPlatformRating = this.computeAvgRating(this.lawyers);
           if (!this.search && !this.verificationFilter && !this.selectedCity && !this.selectedCourtCategory && !this.dateFrom && !this.dateTo) {
             this.globalTotalLawyers = this.pagination.total || this.lawyers.length;
           }
@@ -1018,7 +1092,11 @@ export class LawyersComponent implements OnInit, OnDestroy {
 
   viewLawyer(id: number): void {
     this.api.getLawyer(id).subscribe({
-      next: (res: any) => { this.selectedLawyerDetail = res.data || res; this.cdr.markForCheck(); },
+      next: (res) => {
+        const envelope = res as LawyerDetailResponse;
+        this.selectedLawyerDetail = envelope.data ?? (res as DetailedLawyerItem);
+        this.cdr.markForCheck();
+      },
       error: (err: HttpErrorResponse) => { this.toast.error(err?.error?.message || 'Failed to view lawyer details.'); this.cdr.markForCheck(); }
     });
   }
@@ -1027,10 +1105,11 @@ export class LawyersComponent implements OnInit, OnDestroy {
     this.selectedLawyerDetail = null;
   }
 
-  openDetailModal(lawyer: any): void {
+  openDetailModal(lawyer: AdminLawyerItem): void {
     this.api.getLawyer(lawyer.id).subscribe({
-      next: (res: any) => {
-        this.selectedLawyerDetail = res.data || res;
+      next: (res) => {
+        const envelope = res as LawyerDetailResponse;
+        this.selectedLawyerDetail = envelope.data ?? (res as DetailedLawyerItem);
         this.cdr.markForCheck();
       },
       error: (err: HttpErrorResponse) => { this.toast.error(err?.error?.message || 'Failed to load complete lawyer credentials.'); this.cdr.markForCheck(); }
@@ -1042,7 +1121,8 @@ export class LawyersComponent implements OnInit, OnDestroy {
     this.cdr.markForCheck();
   }
 
-  openEditModal(lawyer: any): void {
+  openEditModal(lawyer?: AdminLawyerItem): void {
+    if (!lawyer) return;
     this.editingLawyer = lawyer;
     this.editForm = {
       fullName: lawyer.fullName,
@@ -1066,10 +1146,11 @@ export class LawyersComponent implements OnInit, OnDestroy {
 
   saveLawyerEdit(): void {
     if (!this.editingLawyer) return;
+    const advocateName = this.editingLawyer.fullName;
     this.api.updateLawyerProfile(this.editingLawyer.id, this.editForm).subscribe({
       next: () => {
         this.swrCache.invalidate('lawyers');
-        this.toast.success(`Lawyer profile for "${this.editingLawyer.fullName}" updated & synced across MySQL and MongoDB.`);
+        this.toast.success(`Lawyer profile for "${advocateName}" updated & synced across MySQL and MongoDB.`);
         this.closeEditModal();
         this.fetchLawyers();
       },

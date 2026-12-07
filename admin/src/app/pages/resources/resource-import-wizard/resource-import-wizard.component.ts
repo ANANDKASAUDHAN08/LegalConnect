@@ -3,6 +3,12 @@ import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { TooltipDirective } from '../../../shared/directives/tooltip.directive';
 import { ToastService } from '../../../shared/services/toast.service';
+import {
+  ParsedSpreadsheetRow,
+  parseCsvToObjects,
+  parseXlsxFileToObjects,
+  serializeObjectsToCsv
+} from '../../../core/utils/spreadsheet.utils';
 
 export interface ValidationItem {
   index: number;
@@ -179,7 +185,7 @@ export class ResourceImportWizardComponent implements OnChanges {
       reader.onload = (e: ProgressEvent<FileReader>) => {
         try {
           const content = e.target?.result as string;
-          const parsed = JSON.parse(content);
+          const parsed: unknown = JSON.parse(content);
           if (!Array.isArray(parsed)) {
             this.fileParseError = 'JSON file must contain an array of institutional records.';
             this.cdr.markForCheck();
@@ -189,22 +195,18 @@ export class ResourceImportWizardComponent implements OnChanges {
           this.onJsonChange(JSON.stringify(parsed, null, 2));
           this.toast.success(`Parsed ${parsed.length} records from JSON.`);
           this.cdr.markForCheck();
-        } catch (err: any) {
-          this.fileParseError = 'Invalid JSON syntax: ' + err.message;
+        } catch (err: unknown) {
+          this.fileParseError = 'Invalid JSON syntax: ' + (err instanceof Error ? err.message : String(err));
           this.cdr.markForCheck();
         }
       };
       reader.readAsText(file);
-    } else if (ext === 'csv' || ext === 'xlsx' || ext === 'xls') {
-      const reader = new FileReader();
-      reader.onload = async (e: ProgressEvent<FileReader>) => {
+    } else if (ext === 'csv' || ext === 'xlsx') {
+      void (async () => {
         try {
-          const data = new Uint8Array(e.target?.result as ArrayBuffer);
-          const XLSX = await import('xlsx');
-          const workbook = XLSX.read(data, { type: 'array' });
-          const firstSheetName = workbook.SheetNames[0];
-          const worksheet = workbook.Sheets[firstSheetName];
-          const rawRows: any[] = XLSX.utils.sheet_to_json(worksheet, { defval: '' });
+          const rawRows: ParsedSpreadsheetRow[] = ext === 'csv'
+            ? parseCsvToObjects(await file.text())
+            : await parseXlsxFileToObjects(file);
 
           if (!rawRows || rawRows.length === 0) {
             this.fileParseError = 'Spreadsheet is empty or headers could not be found.';
@@ -216,9 +218,11 @@ export class ResourceImportWizardComponent implements OnChanges {
           const normalized = rawRows.map(row => {
             const getVal = (...keys: string[]) => {
               for (const k of keys) {
-                if (row[k] !== undefined && row[k] !== '') return String(row[k]).trim();
+                if (row[k] !== undefined && row[k] !== null && row[k] !== '') return String(row[k]).trim();
                 const matchedKey = Object.keys(row).find(rk => rk.toLowerCase().replace(/[^a-z0-9]/g, '') === k.toLowerCase().replace(/[^a-z0-9]/g, ''));
-                if (matchedKey && row[matchedKey] !== undefined && row[matchedKey] !== '') return String(row[matchedKey]).trim();
+                if (matchedKey && row[matchedKey] !== undefined && row[matchedKey] !== null && row[matchedKey] !== '') {
+                  return String(row[matchedKey]).trim();
+                }
               }
               return '';
             };
@@ -244,7 +248,29 @@ export class ResourceImportWizardComponent implements OnChanges {
             const lat = rawLat && !isNaN(parseFloat(rawLat)) ? parseFloat(rawLat) : undefined;
             const lng = rawLng && !isNaN(parseFloat(rawLng)) ? parseFloat(rawLng) : undefined;
 
-            const record: any = {
+            const record: {
+              name: string;
+              type: string;
+              jurisdictionLevel: string;
+              state: string;
+              city: string;
+              district: string;
+              address: string;
+              pincode: string;
+              contactNumber: string;
+              email: string;
+              website: string;
+              lat: number | undefined;
+              lng: number | undefined;
+              facilities: {
+                hasEfiling: boolean;
+                hasLADCS: boolean;
+                hasVCRoom: boolean;
+                hasLegalAidClinic: boolean;
+                isWheelchairAccessible: boolean;
+              };
+              coordinates?: { lat: number; lng: number };
+            } = {
               name,
               type,
               jurisdictionLevel,
@@ -278,12 +304,14 @@ export class ResourceImportWizardComponent implements OnChanges {
           this.onJsonChange(JSON.stringify(normalized, null, 2));
           this.toast.success(`Successfully parsed ${normalized.length} records from ${file.name}.`);
           this.cdr.markForCheck();
-        } catch (err: any) {
-          this.fileParseError = 'Failed to parse file: ' + err.message;
+        } catch (err: unknown) {
+          this.fileParseError = 'Failed to parse file: ' + (err instanceof Error ? err.message : String(err));
           this.cdr.markForCheck();
         }
-      };
-      reader.readAsArrayBuffer(file);
+      })();
+    } else if (ext === 'xls') {
+      this.fileParseError = 'Legacy binary .xls files are not supported for security reasons. Please save the workbook as .xlsx or .csv.';
+      this.cdr.markForCheck();
     } else {
       this.fileParseError = 'Unsupported file type. Please upload a .CSV, .XLSX, or .JSON file.';
       this.cdr.markForCheck();
@@ -294,12 +322,12 @@ export class ResourceImportWizardComponent implements OnChanges {
   formatJson(): void {
     if (!this.bulkJsonText.trim()) return;
     try {
-      const parsed = JSON.parse(this.bulkJsonText);
+      const parsed: unknown = JSON.parse(this.bulkJsonText);
       this.bulkJsonText = JSON.stringify(parsed, null, 2);
       this.bulkJsonTextChange.emit(this.bulkJsonText);
       this.toast.success('JSON formatted & validated.');
-    } catch (e: any) {
-      this.toast.error('JSON Syntax Error: ' + e.message);
+    } catch (e: unknown) {
+      this.toast.error('JSON Syntax Error: ' + (e instanceof Error ? e.message : String(e)));
     }
   }
 
@@ -387,9 +415,7 @@ export class ResourceImportWizardComponent implements OnChanges {
       URL.revokeObjectURL(url);
       this.toast.success('Downloaded Sample JSON Template.');
     } else {
-      const XLSX = await import('xlsx');
-      const worksheet = XLSX.utils.json_to_sheet(sampleData);
-      const csvOutput = XLSX.utils.sheet_to_csv(worksheet);
+      const csvOutput = serializeObjectsToCsv(sampleData);
       const blob = new Blob([csvOutput], { type: 'text/csv;charset=utf-8;' });
       const url = URL.createObjectURL(blob);
       const a = document.createElement('a');
@@ -428,9 +454,7 @@ export class ResourceImportWizardComponent implements OnChanges {
       Notes: (item.validationNotes || []).join('; ')
     }));
 
-    const XLSX = await import('xlsx');
-    const worksheet = XLSX.utils.json_to_sheet(exportRows);
-    const csvOutput = XLSX.utils.sheet_to_csv(worksheet);
+    const csvOutput = serializeObjectsToCsv(exportRows);
     const blob = new Blob([csvOutput], { type: 'text/csv;charset=utf-8;' });
     const url = URL.createObjectURL(blob);
     const a = document.createElement('a');

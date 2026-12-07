@@ -5,7 +5,7 @@ import { HttpErrorResponse } from '@angular/common/http';
 import { FormsModule } from '@angular/forms';
 import { Subject, Subscription } from 'rxjs';
 import { debounceTime, distinctUntilChanged } from 'rxjs/operators';
-import { ActivatedRoute, Router } from '@angular/router';
+import { ActivatedRoute, Params, Router } from '@angular/router';
 
 import { AdminApiService } from '../../core/admin-api.service';
 import { AdminIconComponent } from '../../shared/components/icon/icon.component';
@@ -17,25 +17,84 @@ import { SelectComponent, SelectOption } from '../../shared/components/select/se
 import { PaginationComponent } from '../../shared/components/pagination/pagination.component';
 import { ActionMenuComponent } from '../../shared/components/action-menu/action-menu.component';
 import { ColumnCustomizerComponent, ColumnDef } from '../../shared/components/column-customizer/column-customizer.component';
-import { AdminSearchInputComponent, AdminEmptyStateComponent, AdminSortHeaderComponent } from '../../shared/components/data-table/data-table-helpers.component';
+import { AdminSearchInputComponent, AdminEmptyStateComponent } from '../../shared/components/data-table/data-table-helpers.component';
 import { ExportModalComponent, ExportConfig } from '../../shared/components/export-modal/export-modal.component';
 import { DateRangePickerComponent, DateRangeEvent } from '../../shared/components/date-range-picker/date-range-picker.component';
 import { PhoneDisplayPipe, EmailDisplayPipe } from '../../shared/pipes/contact-display.pipe';
 import { ResourceDossierComponent } from './resource-dossier/resource-dossier.component';
 import { ResourceModalComponent } from './resource-modal/resource-modal.component';
-import { ResourceImportWizardComponent, BatchImportResult, ValidationReport } from './resource-import-wizard/resource-import-wizard.component';
+import { ResourceImportWizardComponent, BatchImportExecutionPayload, BatchImportResult, ValidationItem, ValidationReport } from './resource-import-wizard/resource-import-wizard.component';
 import { ResourceMapViewComponent } from './resource-map-view/resource-map-view.component';
-import { ResourceDuplicateModalComponent } from './resource-duplicate-modal/resource-duplicate-modal.component';
+import { DuplicatePair, ResourceDuplicateModalComponent } from './resource-duplicate-modal/resource-duplicate-modal.component';
 import { ResourceAnalyticsViewComponent, DrillDownFilterEvent } from './resource-analytics-view/resource-analytics-view.component';
 import { AdminSavedViewsComponent } from '../../shared/components/saved-views/saved-views.component';
+import { AdminActiveFiltersBarComponent } from '../../shared/components/active-filters-bar/active-filters-bar.component';
 
 import { TableSelection, handleTableKeyboardNav } from '../../core/utils/table.utils';
 import { SwrCacheService } from '../../core/services/admin-swr-cache.service';
 import { smartLoading } from '../../core/utils/smart-loading.operator';
 import { CsvExporter } from '../../core/utils/csv-exporter';
-import { LegalResourceItem } from '../legal-content/legal-content.models';
+import { ContentListResponse, ResourceSummaryDto } from '../../core/models/admin.models';
+import { LegalResourceFacilities, LegalResourceItem } from '../legal-content/legal-content.models';
 import { INDIAN_STATES_DISTRICTS, INDIAN_STATES } from '../../core/constants/geo.constants';
 import { environment } from '../../../environments/environment';
+
+interface ResourceSummaryMetrics {
+  total: number;
+  verified: number;
+  courts: number;
+  legalAid: number;
+  policeStations: number;
+  efilingEnabled: number;
+  ladcsActive: number;
+  pending: number;
+  coveredStatesCount: number;
+}
+
+interface ResourceQueryParams {
+  page: number;
+  limit: number;
+  search?: string;
+  state?: string;
+  district?: string;
+  type?: string;
+  jurisdictionLevel?: string;
+  facility?: string;
+  status?: string;
+  hasIssues?: boolean;
+  startDate?: string;
+  endDate?: string;
+  sortBy: string;
+  sortOrder: 'asc' | 'desc';
+  [key: string]: unknown;
+}
+
+interface ResourceListResponse extends Omit<ContentListResponse<LegalResourceItem, ResourceSummaryDto>, 'success' | 'data'> {
+  success?: boolean;
+  data?: LegalResourceItem[];
+}
+
+interface ResourceSummaryResponse {
+  success?: boolean;
+  data?: ResourceSummaryMetrics;
+}
+
+interface ResourceMutationResponse {
+  success?: boolean;
+  message?: string;
+  data?: LegalResourceItem;
+}
+
+interface ResourceBatchMutationResponse {
+  success?: boolean;
+  message?: string;
+  importedCount?: number;
+  updatedCount?: number;
+  skippedCount?: number;
+  failedCount?: number;
+  durationMs?: number;
+  batchId?: string;
+}
 
 @Component({
   selector: 'admin-resources',
@@ -51,7 +110,6 @@ import { environment } from '../../../environments/environment';
     ActionMenuComponent,
     ColumnCustomizerComponent,
     AdminSearchInputComponent,
-    AdminSortHeaderComponent,
     AdminEmptyStateComponent,
     ExportModalComponent,
     DateRangePickerComponent,
@@ -63,7 +121,8 @@ import { environment } from '../../../environments/environment';
     ResourceMapViewComponent,
     ResourceDuplicateModalComponent,
     ResourceAnalyticsViewComponent,
-    AdminSavedViewsComponent
+    AdminSavedViewsComponent,
+    AdminActiveFiltersBarComponent
   ],
   templateUrl: './resources.component.html',
   styleUrl: './resources.component.scss',
@@ -107,7 +166,7 @@ export class ResourcesComponent implements OnInit, OnDestroy, AfterViewInit {
   // Live Telemetry Sync Timestamp
   lastSyncTime: Date = new Date();
 
-  duplicatePairs: any[] = [];
+  duplicatePairs: DuplicatePair[] = [];
   showDuplicateModal = false;
   isLoadingDuplicates = false;
 
@@ -276,7 +335,7 @@ export class ResourcesComponent implements OnInit, OnDestroy, AfterViewInit {
   }
 
   // Active Query Params for Saved Views
-  get activeQueryParamsObj(): Record<string, any> {
+  get activeQueryParamsObj(): Params {
     return {
       search: this.search,
       state: this.selectedState,
@@ -407,16 +466,6 @@ export class ResourcesComponent implements OnInit, OnDestroy, AfterViewInit {
       pills.push({ key: 'dateRange', label: `Date: ${this.startDate || 'Start'} → ${this.endDate || 'End'}` });
     }
     return pills;
-  }
-
-  onChipsWheel(event: WheelEvent): void {
-    if (event.deltaY !== 0) {
-      const target = event.currentTarget as HTMLElement;
-      if (target && target.scrollWidth > target.clientWidth) {
-        event.preventDefault();
-        target.scrollLeft += event.deltaY;
-      }
-    }
   }
 
   // Secondary / More Filters Popover Drawer State
@@ -863,7 +912,7 @@ export class ResourcesComponent implements OnInit, OnDestroy, AfterViewInit {
     this.onFilterChange();
   }
 
-  onSavedViewApply(viewParams: Record<string, any>): void {
+  onSavedViewApply(viewParams: Params): void {
     this.search = viewParams['search'] || '';
     this.selectedState = viewParams['state'] || '';
     this.selectedDistrict = viewParams['district'] || '';
@@ -918,7 +967,7 @@ export class ResourcesComponent implements OnInit, OnDestroy, AfterViewInit {
 
   // Fetch Resources with SWR & smartLoading
   fetchResources(forceFresh = false): void {
-    const params: any = {
+    const params: ResourceQueryParams = {
       page: this.pagination.page,
       limit: this.pagination.limit,
       search: this.search || undefined,
@@ -936,7 +985,7 @@ export class ResourcesComponent implements OnInit, OnDestroy, AfterViewInit {
     };
 
     if (!forceFresh) {
-      const cached = this.swrCache.get<any>('resources', params);
+      const cached = this.swrCache.get<ResourceListResponse>('resources', params);
       if (cached) {
         this.processResponse(cached);
         this.isInitialLoad = false;
@@ -955,7 +1004,7 @@ export class ResourcesComponent implements OnInit, OnDestroy, AfterViewInit {
         this.cdr.markForCheck();
       }))
       .subscribe({
-        next: (res: any) => {
+        next: (res: ResourceListResponse) => {
           this.isInitialLoad = false;
           this.processResponse(res);
           this.swrCache.set('resources', params, res);
@@ -971,7 +1020,7 @@ export class ResourcesComponent implements OnInit, OnDestroy, AfterViewInit {
 
   fetchSummaryMetrics(fresh = false): void {
     this.api.getResourceSummary(fresh).pipe(takeUntilDestroyed(this.destroyRef)).subscribe({
-      next: (res: any) => {
+      next: (res: ResourceSummaryResponse) => {
         if (res?.success && res.data) {
           this.summaryMetrics = res.data;
           this.cdr.markForCheck();
@@ -981,7 +1030,14 @@ export class ResourcesComponent implements OnInit, OnDestroy, AfterViewInit {
     });
   }
 
-  private processResponse(res: any): void {
+  private processResponse(res: ResourceListResponse | LegalResourceItem[]): void {
+    if (Array.isArray(res)) {
+      this.lastSyncTime = new Date();
+      this.resources = res;
+      this.pagination.total = res.length;
+      this.pagination.pages = 1;
+      return;
+    }
     if (res.metrics) {
       this.summaryMetrics = res.metrics;
     }
@@ -991,7 +1047,7 @@ export class ResourcesComponent implements OnInit, OnDestroy, AfterViewInit {
       this.pagination.total = res.pagination.total || 0;
       this.pagination.pages = res.pagination.pages || 1;
     } else {
-      const list = res.data || res || [];
+      const list = res.data || [];
       this.resources = list;
       this.pagination.total = list.length;
       this.pagination.pages = 1;
@@ -1113,10 +1169,10 @@ export class ResourcesComponent implements OnInit, OnDestroy, AfterViewInit {
       notes: 'Annual Bar & Judicial Infrastructure compliance re-verified',
       verifiedBy: 'Judicial Registry Admin'
     }).pipe(takeUntilDestroyed(this.destroyRef)).subscribe({
-      next: (res: any) => {
+      next: (res: ResourceMutationResponse) => {
         this.isVerifyingCycle = false;
         this.toast.success(`Verification cycle renewed for 12 months for "${item.name}".`);
-        if (this.inspectItem && (this.inspectItem._id === targetId || this.inspectItem.id === targetId)) {
+        if (res.data && this.inspectItem && (this.inspectItem._id === targetId || this.inspectItem.id === targetId)) {
           this.inspectItem = res.data;
         }
         this.swrCache.invalidate('resources');
@@ -1137,9 +1193,9 @@ export class ResourcesComponent implements OnInit, OnDestroy, AfterViewInit {
     if (!targetId) return;
 
     this.api.resolveResourceIssues(targetId).pipe(takeUntilDestroyed(this.destroyRef)).subscribe({
-      next: (res: any) => {
+      next: (res: ResourceMutationResponse) => {
         this.toast.success(`Discrepancy reports resolved and verification renewed for "${item.name}".`);
-        if (this.inspectItem && (this.inspectItem._id === targetId || this.inspectItem.id === targetId)) {
+        if (res.data && this.inspectItem && (this.inspectItem._id === targetId || this.inspectItem.id === targetId)) {
           this.inspectItem = res.data;
         }
         this.swrCache.invalidate('resources');
@@ -1162,7 +1218,7 @@ export class ResourcesComponent implements OnInit, OnDestroy, AfterViewInit {
     this.isGeocoding = true;
     this.cdr.markForCheck();
 
-    const googleKey = (environment as any).googleMapsApiKey;
+    const googleKey = environment.googleMapsApiKey;
     const endpoint = googleKey
       ? `https://maps.googleapis.com/maps/api/geocode/json?address=${encodeURIComponent(query)}&key=${googleKey}`
       : `https://nominatim.openstreetmap.org/search?format=json&q=${encodeURIComponent(query)}&limit=1`;
@@ -1506,7 +1562,7 @@ export class ResourcesComponent implements OnInit, OnDestroy, AfterViewInit {
 
     if (confirmed) {
       this.api.bulkUpdateResourceStatus(ids, status).pipe(takeUntilDestroyed(this.destroyRef)).subscribe({
-        next: (res: any) => {
+        next: (res: ResourceBatchMutationResponse) => {
           this.toast.success(res?.message || `Updated status for ${ids.length} institution(s).`);
           this.selection.clear();
           this.swrCache.invalidate('resources');
@@ -1530,7 +1586,7 @@ export class ResourcesComponent implements OnInit, OnDestroy, AfterViewInit {
 
     if (confirmed) {
       this.api.bulkVerifyResourceCycles(ids).pipe(takeUntilDestroyed(this.destroyRef)).subscribe({
-        next: (res: any) => {
+        next: (res: ResourceBatchMutationResponse) => {
           this.toast.success(res?.message || `Renewed annual verification cycle for ${ids.length} institution(s).`);
           this.selection.clear();
           this.swrCache.invalidate('resources');
@@ -1554,7 +1610,7 @@ export class ResourcesComponent implements OnInit, OnDestroy, AfterViewInit {
 
     if (confirmed) {
       this.api.bulkDeleteResources(ids).pipe(takeUntilDestroyed(this.destroyRef)).subscribe({
-        next: (res: any) => {
+        next: (res: ResourceBatchMutationResponse) => {
           this.toast.success(res?.message || `Deleted ${ids.length} institutional record(s).`);
           this.selection.clear();
           this.swrCache.invalidate('resources');
@@ -1602,7 +1658,7 @@ export class ResourcesComponent implements OnInit, OnDestroy, AfterViewInit {
       this.cdr.markForCheck();
 
       this.api.validateResourceBatch(items).pipe(takeUntilDestroyed(this.destroyRef)).subscribe({
-        next: (res: any) => {
+        next: (res: ValidationReport) => {
           this.isDryRunning = false;
           this.validationReport = res;
           this.importWizardStep = 'validate';
@@ -1615,13 +1671,14 @@ export class ResourcesComponent implements OnInit, OnDestroy, AfterViewInit {
           this.cdr.markForCheck();
         }
       });
-    } catch (e: any) {
-      this.toast.error('Invalid JSON syntax: ' + e.message);
+    } catch (e: unknown) {
+      const msg = e instanceof Error ? e.message : 'Unknown parse error';
+      this.toast.error('Invalid JSON syntax: ' + msg);
     }
   }
 
-  executeBatchImport(event?: { items: any[]; duplicateStrategy: 'skip' | 'upsert' | 'new' }): void {
-    const itemsToImport = event?.items || (this.validationReport?.items?.filter((i: any) => i.status !== 'INVALID' && !i.excluded) ?? []);
+  executeBatchImport(event?: BatchImportExecutionPayload): void {
+    const itemsToImport = event?.items || (this.validationReport?.items?.filter((i: ValidationItem) => i.status !== 'INVALID' && !i.excluded) ?? []);
     const duplicateStrategy = event?.duplicateStrategy || 'skip';
 
     if (!itemsToImport.length) {
@@ -1633,7 +1690,7 @@ export class ResourcesComponent implements OnInit, OnDestroy, AfterViewInit {
     this.cdr.markForCheck();
 
     this.api.importResourceBatch(itemsToImport, duplicateStrategy).pipe(takeUntilDestroyed(this.destroyRef)).subscribe({
-      next: (res: any) => {
+      next: (res: ResourceBatchMutationResponse) => {
         this.isBatchImporting = false;
         const importedCount = res.importedCount ?? itemsToImport.length;
         const updatedCount = res.updatedCount ?? 0;
@@ -1676,7 +1733,7 @@ export class ResourcesComponent implements OnInit, OnDestroy, AfterViewInit {
     this.cdr.markForCheck();
 
     // Fetch complete dataset for export matching current filters
-    const params: any = {
+    const params: ResourceQueryParams = {
       page: 1,
       limit: 10000,
       search: this.search || undefined,
@@ -1693,9 +1750,9 @@ export class ResourcesComponent implements OnInit, OnDestroy, AfterViewInit {
     };
 
     this.api.getResources(params).pipe(takeUntilDestroyed(this.destroyRef)).subscribe({
-      next: (res: any) => {
+      next: (res: ResourceListResponse | LegalResourceItem[]) => {
         this.isExporting = false;
-        let records: LegalResourceItem[] = res.data || res || [];
+        let records: LegalResourceItem[] = Array.isArray(res) ? res : (res.data || []);
 
         if (config.scope === 'selected' && this.selection.size > 0) {
           records = records.filter(r => this.selection.isSelected(r._id || r.id || ''));
@@ -1728,7 +1785,15 @@ export class ResourcesComponent implements OnInit, OnDestroy, AfterViewInit {
             if (k === 'lastAuditDate') {
               return r.lastAuditDate ? new Date(r.lastAuditDate).toISOString().slice(0, 10) : 'Pending';
             }
-            return (r as any)[k] ?? '';
+            const record = r as unknown as Record<string, unknown>;
+            const rawVal = record[k];
+            if (typeof rawVal === 'string' || typeof rawVal === 'number' || typeof rawVal === 'boolean') {
+              return rawVal;
+            }
+            if (Array.isArray(rawVal)) {
+              return rawVal.join('; ');
+            }
+            return '';
           });
         });
 
@@ -1738,8 +1803,9 @@ export class ResourcesComponent implements OnInit, OnDestroy, AfterViewInit {
           CsvExporter.export(filename, headers, rows);
         } else if (config.format === 'json') {
           const jsonArray = records.map(r => {
-            const obj: any = {};
-            selectedColKeys.forEach(k => obj[k] = (r as any)[k]);
+            const record = r as unknown as Record<string, unknown>;
+            const obj: Record<string, unknown> = {};
+            selectedColKeys.forEach(k => obj[k] = record[k]);
             return obj;
           });
           const blob = new Blob([JSON.stringify(jsonArray, null, 2)], { type: 'application/json' });
@@ -1813,7 +1879,7 @@ export class ResourcesComponent implements OnInit, OnDestroy, AfterViewInit {
     return cleaned || hours;
   }
 
-  getFacilityChips(facilities?: any): { label: string; class: string; tooltip: string }[] {
+  getFacilityChips(facilities?: LegalResourceFacilities): { label: string; class: string; tooltip: string }[] {
     if (!facilities) return [];
     const list: { label: string; class: string; tooltip: string }[] = [];
     if (facilities.hasEfiling) {
@@ -1834,7 +1900,7 @@ export class ResourcesComponent implements OnInit, OnDestroy, AfterViewInit {
     return list;
   }
 
-  getFacilityMoreTooltip(facilities?: any): string {
+  getFacilityMoreTooltip(facilities?: LegalResourceFacilities): string {
     const chips = this.getFacilityChips(facilities);
     if (chips.length <= 2) return '';
     return 'All Capabilities: ' + chips.map(c => c.label).join(', ');

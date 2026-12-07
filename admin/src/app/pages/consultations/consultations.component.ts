@@ -2,8 +2,8 @@ import { Component, OnInit, OnDestroy, AfterViewInit, HostListener, ElementRef, 
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { HttpErrorResponse } from '@angular/common/http';
-import { Subject, Subscription } from 'rxjs';
-import { debounceTime, distinctUntilChanged } from 'rxjs/operators';
+import { Subscription } from 'rxjs';
+import { distinctUntilChanged } from 'rxjs/operators';
 import { AdminApiService } from '../../core/admin-api.service';
 import { SkeletonComponent } from '../../shared/components/skeleton/skeleton.component';
 import { TooltipDirective } from '../../shared/directives/tooltip.directive';
@@ -11,21 +11,22 @@ import { ToastService } from '../../shared/services/toast.service';
 import { DialogService } from '../../shared/services/dialog.service';
 import { SelectComponent, SelectOption } from '../../shared/components/select/select.component';
 import { AdminThemeService } from '../../core/services/admin-theme.service';
-import { ActivatedRoute, Router } from '@angular/router';
+import { ActivatedRoute, Params, Router } from '@angular/router';
 import { smartLoading } from '../../core/utils/smart-loading.operator';
 import { CsvExporter } from '../../core/utils/csv-exporter';
 import { PaginationComponent } from '../../shared/components/pagination/pagination.component';
 import { ActionMenuComponent } from '../../shared/components/action-menu/action-menu.component';
 import { ColumnCustomizerComponent, ColumnDef } from '../../shared/components/column-customizer/column-customizer.component';
-import { AdminSearchInputComponent, AdminEmptyStateComponent, AdminSortHeaderComponent } from '../../shared/components/data-table/data-table-helpers.component';
+import { AdminSearchInputComponent, AdminEmptyStateComponent } from '../../shared/components/data-table/data-table-helpers.component';
 import { ExportModalComponent, ExportConfig } from '../../shared/components/export-modal/export-modal.component';
 import { DateRangePickerComponent, DateRangeEvent } from '../../shared/components/date-range-picker/date-range-picker.component';
 import { TableSelection, sortByField, handleTableKeyboardNav } from '../../core/utils/table.utils';
 import { SwrCacheService } from '../../core/services/admin-swr-cache.service';
 import { maskPhone, maskEmail, PiiMaskState } from '../../core/utils/security-utils';
-import { ConsultationItem, ApiResponse } from '../../core/models/admin.models';
+import { ConsultationItem, ApiResponse, Pagination } from '../../core/models/admin.models';
 
 import { AdminSavedViewsComponent } from '../../shared/components/saved-views/saved-views.component';
+import { AdminActiveFiltersBarComponent } from '../../shared/components/active-filters-bar/active-filters-bar.component';
 
 export interface ConsultationColumnVisibility {
   id: boolean;
@@ -44,7 +45,7 @@ import { AdminIconComponent } from '../../shared/components/icon/icon.component'
 @Component({
   selector: 'admin-consultations',
   standalone: true,
-  imports: [CommonModule, FormsModule, SkeletonComponent, TooltipDirective, SelectComponent, PaginationComponent, ActionMenuComponent, ColumnCustomizerComponent, AdminSearchInputComponent, AdminSortHeaderComponent, AdminEmptyStateComponent, ExportModalComponent, DateRangePickerComponent, AdminSavedViewsComponent, AdminIconComponent],
+  imports: [CommonModule, FormsModule, SkeletonComponent, TooltipDirective, SelectComponent, PaginationComponent, ActionMenuComponent, ColumnCustomizerComponent, AdminSearchInputComponent, AdminEmptyStateComponent, ExportModalComponent, DateRangePickerComponent, AdminSavedViewsComponent, AdminIconComponent, AdminActiveFiltersBarComponent],
   templateUrl: './consultations.component.html',
   styleUrl: './consultations.component.scss',
   changeDetection: ChangeDetectionStrategy.OnPush
@@ -72,6 +73,7 @@ export class ConsultationsComponent implements OnInit, OnDestroy, AfterViewInit 
   isExporting = false;
   selectedStatus = '';
   searchQuery = '';
+  private fetchSub?: Subscription;
   slaFilter = '';
   dateRangeFilter = '';
 
@@ -192,9 +194,6 @@ export class ConsultationsComponent implements OnInit, OnDestroy, AfterViewInit 
   openActionMenuId: number | null = null;
   @ViewChild('actionMenu') actionMenuRef!: ActionMenuComponent;
 
-  private searchSubject = new Subject<string>();
-  private searchSubscription?: Subscription;
-
   summaryMetrics = {
     total: 0,
     pending: 0,
@@ -233,10 +232,10 @@ export class ConsultationsComponent implements OnInit, OnDestroy, AfterViewInit 
     this.fetchConsultations();
   }
 
-  sortData(list: any[]): any[] {
+  sortData(list: ConsultationItem[]): ConsultationItem[] {
     return sortByField(list, this.sortBy, this.sortOrder, {
-      client: (c: any) => c.clientName || '',
-      lawyer: (c: any) => c.lawyerName || ''
+      client: (c: ConsultationItem) => c.clientName || '',
+      lawyer: (c: ConsultationItem) => c.lawyerName || ''
     });
   }
 
@@ -298,7 +297,10 @@ export class ConsultationsComponent implements OnInit, OnDestroy, AfterViewInit 
   ) { }
 
   ngOnInit(): void {
-    this.routeSubscription = this.route.queryParams.subscribe((params: any) => {
+    // QueryParams subscription with distinctUntilChanged optimization to prevent redundant fetches
+    this.routeSubscription = this.route.queryParams.pipe(
+      distinctUntilChanged((prev, curr) => JSON.stringify(prev) === JSON.stringify(curr))
+    ).subscribe((params: Params) => {
       this.selectedStatus = params['status'] || '';
       this.slaFilter = params['sla'] || '';
       this.dateRangeFilter = params['dateRange'] || '';
@@ -332,6 +334,7 @@ export class ConsultationsComponent implements OnInit, OnDestroy, AfterViewInit 
       clearTimeout(this.rowClickTimeout);
     }
     this.routeSubscription?.unsubscribe();
+    this.fetchSub?.unsubscribe();
     if (this.scrollListener) {
       const tableWrapper = this.elRef.nativeElement.querySelector('.data-table-wrapper');
       tableWrapper?.removeEventListener('scroll', this.scrollListener);
@@ -357,12 +360,13 @@ export class ConsultationsComponent implements OnInit, OnDestroy, AfterViewInit 
   }
 
   onSearchChange(query: string): void {
+    // AdminSearchInputComponent already debounced keystrokes by 300ms
     this.searchQuery = query;
     this.pagination.page = 1;
     this.updateUrlParams();
   }
 
-  removeFilter(type: 'search' | 'status' | 'sla' | 'dateRange'): void {
+  removeFilter(type: string): void {
     if (type === 'search') this.searchQuery = '';
     if (type === 'status') this.selectedStatus = '';
     if (type === 'sla') this.slaFilter = '';
@@ -410,17 +414,17 @@ export class ConsultationsComponent implements OnInit, OnDestroy, AfterViewInit 
   }
 
   private updateUrlParams(): void {
-    const queryParams: any = {};
-    if (this.searchQuery) queryParams.search = this.searchQuery;
-    if (this.selectedStatus) queryParams.status = this.selectedStatus;
-    if (this.slaFilter) queryParams.sla = this.slaFilter;
-    if (this.dateRangeFilter) queryParams.dateRange = this.dateRangeFilter;
-    if (this.startDate) queryParams.startDate = this.startDate;
-    if (this.endDate) queryParams.endDate = this.endDate;
-    if (this.sortBy && this.sortBy !== 'createdAt') queryParams.sort = this.sortBy;
-    if (this.sortOrder && this.sortOrder !== 'desc') queryParams.sortOrder = this.sortOrder;
-    if (this.pagination.page > 1) queryParams.page = this.pagination.page;
-    if (this.pagination.limit && this.pagination.limit !== 10) queryParams.limit = this.pagination.limit;
+    const queryParams: Params = {};
+    if (this.searchQuery) queryParams['search'] = this.searchQuery;
+    if (this.selectedStatus) queryParams['status'] = this.selectedStatus;
+    if (this.slaFilter) queryParams['sla'] = this.slaFilter;
+    if (this.dateRangeFilter) queryParams['dateRange'] = this.dateRangeFilter;
+    if (this.startDate) queryParams['startDate'] = this.startDate;
+    if (this.endDate) queryParams['endDate'] = this.endDate;
+    if (this.sortBy && this.sortBy !== 'createdAt') queryParams['sort'] = this.sortBy;
+    if (this.sortOrder && this.sortOrder !== 'desc') queryParams['sortOrder'] = this.sortOrder;
+    if (this.pagination.page > 1) queryParams['page'] = this.pagination.page;
+    if (this.pagination.limit && this.pagination.limit !== 10) queryParams['limit'] = this.pagination.limit;
 
     this.router.navigate([], {
       relativeTo: this.route,
@@ -439,8 +443,8 @@ export class ConsultationsComponent implements OnInit, OnDestroy, AfterViewInit 
     ];
   }
 
-  get activeQueryParamsObj(): Record<string, any> {
-    const obj: Record<string, any> = {};
+  get activeQueryParamsObj(): Record<string, string> {
+    const obj: Record<string, string> = {};
     if (this.selectedStatus) obj['status'] = this.selectedStatus;
     if (this.searchQuery) obj['search'] = this.searchQuery;
     if (this.slaFilter) obj['sla'] = this.slaFilter;
@@ -452,7 +456,7 @@ export class ConsultationsComponent implements OnInit, OnDestroy, AfterViewInit 
     return obj;
   }
 
-  onSavedViewApply(savedParams: any): void {
+  onSavedViewApply(savedParams: Record<string, string>): void {
     this.selectedStatus = savedParams?.['status'] || '';
     this.searchQuery = savedParams?.['search'] || '';
     this.slaFilter = savedParams?.['sla'] || '';
@@ -460,7 +464,7 @@ export class ConsultationsComponent implements OnInit, OnDestroy, AfterViewInit 
     this.startDate = savedParams?.['startDate'] || '';
     this.endDate = savedParams?.['endDate'] || '';
     this.sortBy = savedParams?.['sortBy'] || 'createdAt';
-    this.sortOrder = savedParams?.['sortOrder'] || 'desc';
+    this.sortOrder = savedParams?.['sortOrder'] === 'asc' ? 'asc' : 'desc';
     this.pagination.page = 1;
     this.updateUrlParams();
     this.cdr.markForCheck();
@@ -504,7 +508,18 @@ export class ConsultationsComponent implements OnInit, OnDestroy, AfterViewInit 
   }
 
   fetchConsultations(): void {
-    const params: any = {
+    const params: {
+      page: number;
+      limit: number;
+      sortBy: string;
+      sortOrder: 'asc' | 'desc';
+      status?: string;
+      search?: string;
+      sla?: string;
+      dateRange?: string;
+      startDate?: string;
+      endDate?: string;
+    } = {
       page: this.pagination.page,
       limit: this.pagination.limit,
       sortBy: this.sortBy,
@@ -517,12 +532,22 @@ export class ConsultationsComponent implements OnInit, OnDestroy, AfterViewInit 
     if (this.startDate) params.startDate = this.startDate;
     if (this.endDate) params.endDate = this.endDate;
 
-    const cached = this.api.user.getCachedConsultations(params);
+    type ConsultationSummaryMetrics = { total: number; pending: number; contacted: number; closed: number; overdue?: number };
+    type ConsultationListPayload = ApiResponse<ConsultationItem[]> | {
+      data?: ConsultationItem[];
+      metrics?: ConsultationSummaryMetrics;
+      pagination?: { page: number; limit: number; total: number; pages?: number };
+      success?: boolean;
+    };
+
+    const cached = this.api.user.getCachedConsultations(params) as ConsultationListPayload | null;
     if (cached && cached.success) {
       this.consultations = cached.data || [];
-      this.pagination = cached.pagination || this.pagination;
+      if (cached.pagination) {
+        this.pagination = { ...this.pagination, ...cached.pagination, pages: cached.pagination.pages || 1 };
+      }
       if (cached.metrics) {
-        this.summaryMetrics = cached.metrics;
+        this.summaryMetrics = cached.metrics as ConsultationSummaryMetrics;
         this.updateDropdownCounts();
       }
       const totalRecs = cached.pagination?.total ?? this.consultations.length;
@@ -534,16 +559,20 @@ export class ConsultationsComponent implements OnInit, OnDestroy, AfterViewInit 
 
     const showLoader = this.isInitialLoad && !cached;
 
-    this.api.getConsultations(params).pipe(smartLoading(l => { this.isLoading = l; this.cdr.markForCheck(); }, showLoader)).subscribe({
-      next: (res: ApiResponse<ConsultationItem[]> | { data?: ConsultationItem[]; metrics?: any; pagination?: any; success?: boolean }) => {
+    this.fetchSub?.unsubscribe();
+
+    this.fetchSub = this.api.getConsultations(params).pipe(smartLoading(l => { this.isLoading = l; this.cdr.markForCheck(); }, showLoader)).subscribe({
+      next: (res: ConsultationListPayload) => {
         this.isInitialLoad = false;
         if (res.metrics) {
-          this.summaryMetrics = res.metrics;
+          this.summaryMetrics = res.metrics as ConsultationSummaryMetrics;
           this.updateDropdownCounts();
         }
         if (res.success) {
           this.consultations = res.data || [];
-          this.pagination = res.pagination || this.pagination;
+          if (res.pagination) {
+            this.pagination = { ...this.pagination, ...res.pagination, pages: res.pagination.pages || 1 };
+          }
           const totalRecs = res.pagination?.total ?? this.consultations.length;
           this.pagination.pages = Math.max(1, Math.ceil(totalRecs / this.pagination.limit));
         }
@@ -622,7 +651,7 @@ export class ConsultationsComponent implements OnInit, OnDestroy, AfterViewInit 
     this.fetchConsultations();
   }
 
-  async updateStatus(item: any, newStatus: string): Promise<void> {
+  async updateStatus(item: ConsultationItem, newStatus: string): Promise<void> {
     // Terminal "Closed" state requires confirmation
     if (newStatus === 'Closed') {
       const confirmed = await this.dialog.confirm({
@@ -668,7 +697,7 @@ export class ConsultationsComponent implements OnInit, OnDestroy, AfterViewInit 
     });
   }
 
-  private rowClickTimeout: any = null;
+  private rowClickTimeout: ReturnType<typeof setTimeout> | null = null;
 
   onRowClick(id: number): void {
     if (this.rowClickTimeout) {
@@ -681,7 +710,7 @@ export class ConsultationsComponent implements OnInit, OnDestroy, AfterViewInit 
     }, 250);
   }
 
-  onRowDblClick(item: any): void {
+  onRowDblClick(item: ConsultationItem): void {
     if (this.rowClickTimeout) {
       clearTimeout(this.rowClickTimeout);
       this.rowClickTimeout = null;
@@ -689,7 +718,7 @@ export class ConsultationsComponent implements OnInit, OnDestroy, AfterViewInit 
     this.openDetailModal(item);
   }
 
-  openDetailModal(item: any): void {
+  openDetailModal(item: ConsultationItem): void {
     this.selectedConsultation = { ...item };
     this.adminRemarkInput = item.adminRemark || '';
     this.activeDrawerTab = 'details';
@@ -703,7 +732,7 @@ export class ConsultationsComponent implements OnInit, OnDestroy, AfterViewInit 
     this.isSavingNotes = true;
     this.cdr.markForCheck();
     this.api.updateConsultationNotes(this.selectedConsultation.id, this.adminRemarkInput).subscribe({
-      next: (res: any) => {
+      next: () => {
         this.isSavingNotes = false;
         if (this.selectedConsultation) {
           this.selectedConsultation.adminRemark = this.adminRemarkInput;
@@ -724,14 +753,14 @@ export class ConsultationsComponent implements OnInit, OnDestroy, AfterViewInit 
     if (!this.selectedConsultation) return;
     this.isDispatchingEmail = true;
     this.cdr.markForCheck();
-    const recipient = this.recipientTarget === 'client' ? this.selectedConsultation.clientEmail : this.selectedConsultation.lawyerEmail;
+    const recipient = (this.recipientTarget === 'client' ? this.selectedConsultation.clientEmail : this.selectedConsultation.lawyerEmail) || '';
 
     this.api.dispatchConsultationEmail(this.selectedConsultation.id, {
       template: this.emailTemplate,
       recipient,
       customMessage: this.customEmailMessage
     }).subscribe({
-      next: (res: any) => {
+      next: () => {
         this.isDispatchingEmail = false;
         this.toast.success(`Quick response dispatched to ${recipient}.`);
         this.customEmailMessage = '';
@@ -746,14 +775,14 @@ export class ConsultationsComponent implements OnInit, OnDestroy, AfterViewInit 
     });
   }
 
-  getAuditTrail(item: any): Array<{ timestamp: string; action: string }> {
+  getAuditTrail(item: ConsultationItem | null): Array<{ timestamp: string; action: string }> {
     if (!item || !item.auditLogJson) {
-      return item ? [{ timestamp: item.createdAt, action: 'Inquiry submitted by client.' }] : [];
+      return item ? [{ timestamp: item.createdAt || '', action: 'Inquiry submitted by client.' }] : [];
     }
     try {
-      return JSON.parse(item.auditLogJson);
+      return JSON.parse(item.auditLogJson) as Array<{ timestamp: string; action: string }>;
     } catch {
-      return [{ timestamp: item.createdAt, action: 'Inquiry submitted by client.' }];
+      return [{ timestamp: item.createdAt || '', action: 'Inquiry submitted by client.' }];
     }
   }
 
@@ -835,7 +864,16 @@ export class ConsultationsComponent implements OnInit, OnDestroy, AfterViewInit 
       return;
     }
 
-    const params: any = {
+    const params: {
+      exportAll: boolean;
+      limit: number;
+      sortBy: string;
+      sortOrder: 'asc' | 'desc';
+      status?: string;
+      search?: string;
+      sla?: string;
+      dateRange?: string;
+    } = {
       exportAll: true,
       limit: 5000,
       sortBy: this.sortBy,
@@ -847,8 +885,9 @@ export class ConsultationsComponent implements OnInit, OnDestroy, AfterViewInit 
     if (this.dateRangeFilter) params.dateRange = this.dateRangeFilter;
 
     this.api.getConsultations(params).subscribe({
-      next: (res: any) => {
-        const dataset = (res.success && res.data) ? res.data : (Array.isArray(res) ? res : this.consultations);
+      next: (res: ApiResponse<ConsultationItem[]> | ConsultationItem[]) => {
+        const envelope = Array.isArray(res) ? null : res;
+        const dataset = Array.isArray(res) ? res : (envelope?.data || this.consultations);
         if (!dataset || dataset.length === 0) {
           this.isExporting = false;
           this.toast.warning('No consultation records to export.');
@@ -865,8 +904,8 @@ export class ConsultationsComponent implements OnInit, OnDestroy, AfterViewInit 
     });
   }
 
-  private exportConsultationData(dataset: any[], columnKeys: string[]): void {
-    const columnMap: Record<string, { header: string; extract: (c: any) => any }> = {
+  private exportConsultationData(dataset: ConsultationItem[], columnKeys: string[]): void {
+    const columnMap: Record<string, { header: string; extract: (c: ConsultationItem) => string | number }> = {
       id: { header: 'ID', extract: c => c.id },
       clientName: { header: 'Client Name', extract: c => c.clientName || c.clientUser || '' },
       clientEmail: { header: 'Client Email', extract: c => c.clientEmail || '' },
@@ -886,8 +925,8 @@ export class ConsultationsComponent implements OnInit, OnDestroy, AfterViewInit 
     try {
       CsvExporter.export('legal_consultations_roster', headers, rows);
       this.toast.success(`Exported ${dataset.length} consultation records (${headers.length} columns) to CSV.`);
-    } catch (err: any) {
-      this.toast.error(err.message || 'Export failed.');
+    } catch (err: unknown) {
+      this.toast.error(err instanceof Error ? err.message : 'Export failed.');
     }
     this.isExporting = false;
     this.isExportModalOpen = false;

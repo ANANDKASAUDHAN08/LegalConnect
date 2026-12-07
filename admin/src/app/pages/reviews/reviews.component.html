@@ -180,44 +180,11 @@
 
     <!-- --- Line 1: Active Filters Summary (Always visible when filters applied or active) --- -->
     @if (hasQueryFilter || reviews.length > 0) {
-    <div
-      class="flex items-center justify-between gap-3 text-xs pt-2 border-t border-slate-800/60 flex-wrap min-h-[34px]">
-      <!-- Left Side: Active Filter Badges & Clear Link -->
-      <div class="flex items-center gap-2 flex-wrap min-w-0">
-        @if (hasQueryFilter) {
-        <span
-          class="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-amber-500/10 border border-amber-500/30 text-amber-300 text-[11px] font-semibold shrink-0">
-          <span class="w-1.5 h-1.5 rounded-full bg-amber-400 animate-pulse"></span>
-          Filtered View Active
-        </span>
-
-        @for (pill of activeFilterPills; track pill.key) {
-        <span
-          class="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-slate-800/90 border border-slate-700/80 text-sky-300 text-[11px] font-medium shadow-sm transition-all hover:border-sky-500/40">
-          <span>{{ pill.label }}</span>
-          <button type="button" (click)="removeFilter(pill.key)"
-            class="hover:text-red-400 text-slate-400 ml-0.5 font-bold transition-colors">
-            ✕
-          </button>
-        </span>
-        }
-
-        <button (click)="resetFilters()"
-          class="text-amber-400 hover:text-amber-300 text-xs font-bold underline transition-colors ml-1"
-          [adminTooltip]="'Clear search query, rating & moderation filters'">
-          Clear Filters
-        </button>
-        }
-      </div>
-
-      <!-- Right Side: Total Matching Count -->
-      <div class="flex items-center gap-3 shrink-0 ml-auto">
-        <span class="text-slate-400 text-xs font-medium">
-          Showing <strong class="text-slate-200">{{ reviews.length }}</strong> matching result(s) (filtered from <strong
-            class="text-slate-200">{{ totalReviewsCount }}</strong> total)
-        </span>
-      </div>
-    </div>
+    <admin-active-filters-bar [pills]="activeFilterPills" [isActive]="hasQueryFilter"
+      [shownCount]="pagination.total || reviews.length" [totalCount]="totalReviewsCount" idleEntityLabel="reviews"
+      clearTooltip="Clear search query, rating & moderation filters" (remove)="removeFilter($event)"
+      (clearAll)="resetFilters()">
+    </admin-active-filters-bar>
     }
 
     <!-- --- Line 2: Polished Compact Bulk Action Dock (Subtle Tint + Linear Divider) --- -->
@@ -566,7 +533,7 @@
                   class="action-menu-btn kebab-btn w-8 h-8 rounded-lg flex items-center justify-center text-slate-100 hover:bg-slate-700 hover:text-white transition-all shadow-sm"
                   [class.active]="openActionMenuId === rev.id" (click)="toggleActionMenu(rev.id, kebabBtn, $event)"
                   [adminTooltip]="'Review Audit Actions'" tooltipPosition="left">
-                  <admin-icon name="more-horizontal" [size]="16"></admin-icon>
+                  <admin-icon name="more-vertical" [size]="16"></admin-icon>
                 </button>
               </div>
             </td>
@@ -946,7 +913,7 @@
   <admin-export-modal [isOpen]="isExportModalOpen" [isExporting]="isExporting" [totalRecords]="totalReviewsCount"
     [filteredCount]="reviews.length" [selectedCount]="selection.size" [isFilterActive]="hasQueryFilter"
     [columns]="exportColumns" (close)="closeExportModal()" (closed)="closeExportModal()"
-    (exportConfirm)="handleExport($any($event))" (exportRequest)="handleExport($any($event))">
+    (exportConfirm)="handleExport($event)" (exportRequest)="handleExport($event)">
   </admin-export-modal>
 
 </div>

@@ -247,83 +247,14 @@
         </div>
       </div>
 
-      <!-- Active Filters Pills Bar (Removable Badges) -->
+      <!-- Active Filters Pills Bar -->
       @if (hasActiveFilters) {
       <div
-        class="flex flex-wrap items-center gap-2 px-3 py-2 rounded-xl bg-slate-900/80 border border-indigo-500/20 backdrop-blur-md animate-in shadow-inner">
-        <span class="text-[10px] uppercase font-bold text-indigo-400 tracking-wider flex items-center gap-1.5 mr-1">
-          <admin-icon name="filter" [size]="12" [strokeWidth]="2.2"></admin-icon>
-          Active Filters:
-        </span>
-
-        <!-- Query Filter Badge -->
-        @if (searchQuery) {
-        <span
-          class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-xs font-medium bg-indigo-500/15 border border-indigo-500/30 text-indigo-200">
-          <span>Query: <strong class="text-white font-mono">"{{ searchQuery }}"</strong></span>
-          <button class="hover:text-white transition-colors cursor-pointer" (click)="removeSearchQuery()"
-            [adminTooltip]="'Remove search query filter'" tooltipPosition="top">
-            <admin-icon name="close" [size]="12" [strokeWidth]="2.5"></admin-icon>
-          </button>
-        </span>
-        }
-
-        <!-- Year Filter Badge -->
-        @if (yearFilter !== 'all') {
-        <span
-          class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-xs font-medium bg-emerald-500/15 border border-emerald-500/30 text-emerald-200">
-          <span>Era: <strong class="text-white capitalize">{{ yearFilter === 'new' ? 'Modern (2000+)' : 'Historical
-              (Pre-2000)' }}</strong></span>
-          <button class="hover:text-white transition-colors cursor-pointer" (click)="removeYearFilter()"
-            [adminTooltip]="'Remove era filter'" tooltipPosition="top">
-            <admin-icon name="close" [size]="12" [strokeWidth]="2.5"></admin-icon>
-          </button>
-        </span>
-        }
-
-        <!-- Category Filter Badge -->
-        @if (categoryFilter !== 'All') {
-        <span
-          class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-xs font-medium bg-purple-500/15 border border-purple-500/30 text-purple-200">
-          <span>Domain: <strong class="text-white">{{ categoryFilter }}</strong></span>
-          <button class="hover:text-white transition-colors cursor-pointer" (click)="removeCategoryFilter()"
-            [adminTooltip]="'Remove category filter'" tooltipPosition="top">
-            <admin-icon name="close" [size]="12" [strokeWidth]="2.5"></admin-icon>
-          </button>
-        </span>
-        }
-
-        <!-- Sort Order Filter Badge -->
-        @if (sortBy && sortBy !== 'name') {
-        <span
-          class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-xs font-medium bg-amber-500/15 border border-amber-500/30 text-amber-200">
-          <span>Sort: <strong class="text-white">{{ getSortOptionLabel(sortBy) }}</strong></span>
-          <button class="hover:text-white transition-colors cursor-pointer" (click)="removeSortFilter()"
-            [adminTooltip]="'Reset sort order to default'" tooltipPosition="top">
-            <admin-icon name="close" [size]="12" [strokeWidth]="2.5"></admin-icon>
-          </button>
-        </span>
-        }
-
-        <!-- Pinned Favorites Filter Badge -->
-        @if (showFavoritesOnly) {
-        <span
-          class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-xs font-medium bg-amber-500/15 border border-amber-500/30 text-amber-200">
-          <admin-icon name="star-filled" [size]="12" cssClass="text-amber-400 shrink-0"></admin-icon>
-          <span>View: <strong class="text-white font-semibold">Pinned Only ({{ favoritesSet.size }})</strong></span>
-          <button class="hover:text-white transition-colors cursor-pointer" (click)="removeFavoritesFilter()"
-            [adminTooltip]="'Show all acts'" tooltipPosition="top">
-            <admin-icon name="close" [size]="12" [strokeWidth]="2.5"></admin-icon>
-          </button>
-        </span>
-        }
-
-        <!-- Clear All Action -->
-        <button
-          class="ml-auto text-[11px] font-semibold text-slate-400 hover:text-white transition-colors underline cursor-pointer"
-          (click)="clearSearch()" [adminTooltip]="'Reset all active filters'" tooltipPosition="top">
-          Clear All Filters
-        </button>
+        class="px-3 py-2 rounded-xl bg-slate-900/80 border border-indigo-500/20 backdrop-blur-md animate-in shadow-inner">
+        <admin-active-filters-bar [pills]="activeFilterPills" [shownCount]="filteredCount" [totalCount]="totalActsCount"
+          [showTopBorder]="false" clearTooltip="Reset all active filters" (remove)="removeFilter($event)"
+          (clearAll)="clearSearch()">
+        </admin-active-filters-bar>
       </div>
       }
     </div>

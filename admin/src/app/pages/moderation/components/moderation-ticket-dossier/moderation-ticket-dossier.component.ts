@@ -95,9 +95,18 @@ export class ModerationTicketDossierComponent implements OnInit, OnChanges, OnDe
       .subscribe({
         next: (event) => {
           if (!event || !this.report) return;
-          if (event.eventType === 'INTERNAL_NOTE_ADDED' && event.reportId === this.report.id && event.extra) {
-            if (!this.ticketNotes.some(n => n.id === event.extra.id)) {
-              this.ticketNotes = [...this.ticketNotes, event.extra];
+          if (event.eventType === 'INTERNAL_NOTE_ADDED' && event.reportId === this.report.id && event.extra?.id !== undefined) {
+            const extra = event.extra;
+            if (!this.ticketNotes.some(n => n.id === extra.id)) {
+              const incomingNote: ReportNote = {
+                id: extra.id!,
+                reportId: extra.reportId ?? this.report.id,
+                note: extra.note ?? '',
+                authorName: extra.authorName ?? extra.authorEmail ?? '',
+                authorEmail: extra.authorEmail ?? '',
+                createdAt: extra.createdAt ?? event.updatedAt
+              };
+              this.ticketNotes = [...this.ticketNotes, incomingNote];
               this.cdr.markForCheck();
             }
           }

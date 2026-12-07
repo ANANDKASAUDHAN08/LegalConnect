@@ -8,14 +8,14 @@ import { TooltipDirective } from '../../shared/directives/tooltip.directive';
 import { ToastService } from '../../shared/services/toast.service';
 import { DialogService } from '../../shared/services/dialog.service';
 import { AdminReviewItem } from '../../core/models/admin.models';
-import { ActivatedRoute, Router, RouterLink } from '@angular/router';
+import { ActivatedRoute, Params, Router, RouterLink } from '@angular/router';
 import { SelectComponent, SelectOption } from '../../shared/components/select/select.component';
 import { Subscription } from 'rxjs';
 import { smartLoading } from '../../core/utils/smart-loading.operator';
 import { ActionMenuComponent } from '../../shared/components/action-menu/action-menu.component';
 import { PaginationComponent } from '../../shared/components/pagination/pagination.component';
 import { ColumnCustomizerComponent, ColumnDef } from '../../shared/components/column-customizer/column-customizer.component';
-import { AdminSearchInputComponent, AdminEmptyStateComponent, AdminSortHeaderComponent } from '../../shared/components/data-table/data-table-helpers.component';
+import { AdminSearchInputComponent, AdminEmptyStateComponent } from '../../shared/components/data-table/data-table-helpers.component';
 import { DateRangePickerComponent, DateRangeEvent } from '../../shared/components/date-range-picker/date-range-picker.component';
 import { TableSelection, sortByField, handleTableKeyboardNav } from '../../core/utils/table.utils';
 import { SwrCacheService } from '../../core/services/admin-swr-cache.service';
@@ -25,6 +25,7 @@ import { ExportModalComponent, ExportConfig } from '../../shared/components/expo
 import { CsvExporter } from '../../core/utils/csv-exporter';
 
 import { AdminSavedViewsComponent } from '../../shared/components/saved-views/saved-views.component';
+import { AdminActiveFiltersBarComponent } from '../../shared/components/active-filters-bar/active-filters-bar.component';
 
 @Component({
   selector: 'admin-reviews',
@@ -32,8 +33,8 @@ import { AdminSavedViewsComponent } from '../../shared/components/saved-views/sa
   imports: [
     CommonModule, FormsModule, RouterLink, SkeletonComponent, TooltipDirective, SelectComponent,
     ActionMenuComponent, PaginationComponent, ColumnCustomizerComponent,
-    AdminSearchInputComponent, AdminEmptyStateComponent, AdminSortHeaderComponent, DateRangePickerComponent,
-    ExportModalComponent, AdminSavedViewsComponent, AdminIconComponent
+    AdminSearchInputComponent, AdminEmptyStateComponent, DateRangePickerComponent,
+    ExportModalComponent, AdminSavedViewsComponent, AdminIconComponent, AdminActiveFiltersBarComponent
   ],
   templateUrl: './reviews.component.html',
   styleUrl: './reviews.component.scss',
@@ -172,7 +173,7 @@ export class ReviewsComponent implements OnInit, OnDestroy {
   ) { }
 
   ngOnInit(): void {
-    this.routeSub = this.route.queryParams.subscribe((params: any) => {
+    this.routeSub = this.route.queryParams.subscribe((params: Params) => {
       this.ratingFilter = params['rating'] || '';
       this.moderationFilter = params['moderation'] || (
         params['card'] === 'approved' ? 'Approved' :
@@ -221,16 +222,16 @@ export class ReviewsComponent implements OnInit, OnDestroy {
   }
 
   private updateUrlParams(): void {
-    const queryParams: any = {};
-    if (this.search) queryParams.search = this.search;
-    if (this.ratingFilter) queryParams.rating = this.ratingFilter;
-    if (this.moderationFilter) queryParams.moderation = this.moderationFilter;
-    if (this.startDate) queryParams.startDate = this.startDate;
-    if (this.endDate) queryParams.endDate = this.endDate;
-    if (this.sortBy && this.sortBy !== 'createdAt') queryParams.sort = this.sortBy;
-    if (this.sortOrder && this.sortOrder !== 'desc') queryParams.sortOrder = this.sortOrder;
-    if (this.pagination.page > 1) queryParams.page = this.pagination.page;
-    if (this.pagination.limit && this.pagination.limit !== 10) queryParams.limit = this.pagination.limit;
+    const queryParams: Params = {};
+    if (this.search) queryParams['search'] = this.search;
+    if (this.ratingFilter) queryParams['rating'] = this.ratingFilter;
+    if (this.moderationFilter) queryParams['moderation'] = this.moderationFilter;
+    if (this.startDate) queryParams['startDate'] = this.startDate;
+    if (this.endDate) queryParams['endDate'] = this.endDate;
+    if (this.sortBy && this.sortBy !== 'createdAt') queryParams['sort'] = this.sortBy;
+    if (this.sortOrder && this.sortOrder !== 'desc') queryParams['sortOrder'] = this.sortOrder;
+    if (this.pagination.page > 1) queryParams['page'] = this.pagination.page;
+    if (this.pagination.limit && this.pagination.limit !== 10) queryParams['limit'] = this.pagination.limit;
 
     this.router.navigate([], {
       relativeTo: this.route,
@@ -268,19 +269,13 @@ export class ReviewsComponent implements OnInit, OnDestroy {
     this.fetchReviews();
   }
 
-  onSearchInput(val: string): void {
-    this.search = val;
-    this.pagination.page = 1;
-    this.updateUrlParams();
-  }
-
   onSearchChange(query: string): void {
     this.search = query;
     this.pagination.page = 1;
     this.updateUrlParams();
   }
 
-  removeFilter(type: 'search' | 'rating' | 'moderation' | 'dateRange'): void {
+  removeFilter(type: string): void {
     if (type === 'search') this.search = '';
     if (type === 'rating') this.ratingFilter = '';
     if (type === 'moderation') this.moderationFilter = '';
@@ -319,8 +314,8 @@ export class ReviewsComponent implements OnInit, OnDestroy {
     ];
   }
 
-  get activeQueryParamsObj(): Record<string, any> {
-    const obj: Record<string, any> = {};
+  get activeQueryParamsObj(): Record<string, string> {
+    const obj: Record<string, string> = {};
     if (this.ratingFilter) obj['rating'] = this.ratingFilter;
     if (this.moderationFilter) obj['moderation'] = this.moderationFilter;
     if (this.search) obj['search'] = this.search;
@@ -331,14 +326,14 @@ export class ReviewsComponent implements OnInit, OnDestroy {
     return obj;
   }
 
-  onSavedViewApply(savedParams: any): void {
+  onSavedViewApply(savedParams: Record<string, string>): void {
     this.ratingFilter = savedParams?.['rating'] || '';
     this.moderationFilter = savedParams?.['moderation'] || '';
     this.search = savedParams?.['search'] || '';
     this.startDate = savedParams?.['startDate'] || '';
     this.endDate = savedParams?.['endDate'] || '';
     this.sortBy = savedParams?.['sort'] || 'createdAt';
-    this.sortOrder = savedParams?.['sortOrder'] || 'desc';
+    this.sortOrder = savedParams?.['sortOrder'] === 'asc' ? 'asc' : 'desc';
     this.pagination.page = 1;
     this.updateUrlParams();
     this.cdr.markForCheck();
@@ -373,7 +368,7 @@ export class ReviewsComponent implements OnInit, OnDestroy {
 
   sortData(list: AdminReviewItem[]): AdminReviewItem[] {
     return sortByField(list, this.sortBy, this.sortOrder, {
-      rating: (r: any) => Number(r.rating) || 0
+      rating: (r: AdminReviewItem) => Number(r.rating) || 0
     });
   }
 
@@ -390,8 +385,14 @@ export class ReviewsComponent implements OnInit, OnDestroy {
       limit: this.pagination.limit
     };
 
+    interface ReviewListPayload {
+      data?: AdminReviewItem[];
+      items?: AdminReviewItem[];
+      pagination?: { page?: number; limit?: number; total?: number; totalItems?: number; pages?: number; totalPages?: number };
+    }
+
     // 0ms Instant SWR Cache Hydration
-    const cached = this.swrCache.get<any>('reviews', params);
+    const cached = this.swrCache.get<{ data?: AdminReviewItem[]; pagination?: { page: number; limit: number; total: number; pages: number } }>('reviews', params);
     if (cached) {
       this.reviews = this.sortData(cached.data || []);
       if (cached.pagination) this.pagination = cached.pagination;
@@ -405,10 +406,11 @@ export class ReviewsComponent implements OnInit, OnDestroy {
     this.api.getReviews(params).pipe(
       smartLoading((val: boolean) => { this.isLoading = val; this.cdr.markForCheck(); }, showLoader)
     ).subscribe({
-      next: (res: any) => {
-        const rawItems = res.data || res.items || res || [];
+      next: (res: ReviewListPayload | AdminReviewItem[]) => {
+        const envelope = Array.isArray(res) ? null : res;
+        const rawItems = Array.isArray(res) ? res : (envelope?.data || envelope?.items || []);
         this.reviews = this.sortData(rawItems);
-        const p = res.pagination || {};
+        const p = envelope?.pagination || {};
         const total = p.total ?? p.totalItems ?? this.reviews.length;
         const limit = p.limit || this.pagination.limit || 10;
         const pages = p.pages ?? p.totalPages ?? (Math.ceil(total / limit) || 1);
@@ -490,9 +492,9 @@ export class ReviewsComponent implements OnInit, OnDestroy {
     return 'Anonymous Client';
   }
 
-  private rowClickTimeout: any = null;
+  private rowClickTimeout: ReturnType<typeof setTimeout> | null = null;
 
-  onRowClick(id: any): void {
+  onRowClick(id: number): void {
     if (this.rowClickTimeout) {
       clearTimeout(this.rowClickTimeout);
     }
@@ -514,7 +516,7 @@ export class ReviewsComponent implements OnInit, OnDestroy {
   // Inspection Modal
   selectedPolicyReason = 'POLICY-101';
   redactInputText = '';
-  auditLogs: any[] = [];
+  auditLogs: Array<{ id?: number | string; action?: string; performedBy?: string; adminEmail?: string; reasonCode?: string; notes?: string; createdAt?: string; timestamp?: string }> = [];
   isLoadingAuditHistory = false;
   activeDrawerTab: 'overview' | 'redact' | 'dispute' | 'history' = 'overview';
 
@@ -554,12 +556,13 @@ export class ReviewsComponent implements OnInit, OnDestroy {
   loadAuditHistory(reviewId: number): void {
     this.isLoadingAuditHistory = true;
     this.api.getReviewAuditHistory(reviewId).subscribe({
-      next: (res: any) => {
-        this.auditLogs = res.data || res.items || res || [];
+      next: (res) => {
+        const envelope = Array.isArray(res) ? null : res;
+        this.auditLogs = Array.isArray(res) ? res : (envelope?.data || envelope?.items || []);
         this.isLoadingAuditHistory = false;
         this.cdr.markForCheck();
       },
-      error: (err: HttpErrorResponse) => {
+      error: () => {
         this.isLoadingAuditHistory = false;
         this.cdr.markForCheck();
       }
@@ -573,7 +576,7 @@ export class ReviewsComponent implements OnInit, OnDestroy {
       reasonCode: this.selectedPolicyReason,
       notes: this.flagReasonInput || 'Sanitized by moderator'
     }).subscribe({
-      next: (res: any) => {
+      next: () => {
         this.toast.success('Review content sanitized & saved.');
         if (this.selectedReview) {
           this.selectedReview.redactedContent = this.redactInputText.trim();
@@ -590,10 +593,10 @@ export class ReviewsComponent implements OnInit, OnDestroy {
     if (!this.redactInputText || !this.redactInputText.trim()) return;
 
     this.api.autoSanitizeReviewContent(this.redactInputText.trim()).subscribe({
-      next: (res: any) => {
+      next: (res: { sanitizedText?: string; hasPii?: boolean; detectedTypes?: string[] }) => {
         if (res && res.sanitizedText) {
           this.redactInputText = res.sanitizedText;
-          if (res.hasPii && res.detectedTypes?.length > 0) {
+          if (res.hasPii && res.detectedTypes && res.detectedTypes.length > 0) {
             this.toast.success(`Auto-redacted: ${res.detectedTypes.join(', ')}`);
           } else {
             this.toast.info('No PII or confidential patterns detected in text.');
@@ -798,8 +801,9 @@ export class ReviewsComponent implements OnInit, OnDestroy {
 
     const headers = selectedCols.map(key => headerLabelsMap[key] || key);
     const rows = targetReviews.map(rev => {
+      const record = rev as unknown as Record<string, string | number | boolean | null | undefined>;
       return selectedCols.map(key => {
-        let val = (rev as any)[key] ?? '';
+        let val = record[key] ?? '';
         if (key === 'userName') val = this.getReviewerName(rev);
         if (key === 'targetName') val = rev.targetName || rev.lawyerName || 'LegalConnect Platform';
         if (key === 'comment') val = rev.comment || rev.content || '';

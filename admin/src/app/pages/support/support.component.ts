@@ -7,7 +7,7 @@ import { SkeletonComponent } from '../../shared/components/skeleton/skeleton.com
 import { TooltipDirective } from '../../shared/directives/tooltip.directive';
 import { ToastService } from '../../shared/services/toast.service';
 import { ContactSubmissionItem } from '../../core/models/admin.models';
-import { ActivatedRoute, Router } from '@angular/router';
+import { ActivatedRoute, Params, Router } from '@angular/router';
 import { SelectComponent, SelectOption } from '../../shared/components/select/select.component';
 import { Subscription } from 'rxjs';
 import { smartLoading } from '../../core/utils/smart-loading.operator';
@@ -15,7 +15,7 @@ import { ExportModalComponent, ExportConfig } from '../../shared/components/expo
 import { ActionMenuComponent } from '../../shared/components/action-menu/action-menu.component';
 import { PaginationComponent } from '../../shared/components/pagination/pagination.component';
 import { ColumnCustomizerComponent, ColumnDef } from '../../shared/components/column-customizer/column-customizer.component';
-import { AdminSearchInputComponent, AdminEmptyStateComponent, AdminSortHeaderComponent } from '../../shared/components/data-table/data-table-helpers.component';
+import { AdminSearchInputComponent, AdminEmptyStateComponent } from '../../shared/components/data-table/data-table-helpers.component';
 import { DateRangePickerComponent, DateRangeEvent } from '../../shared/components/date-range-picker/date-range-picker.component';
 import { TableSelection, sortByField, handleTableKeyboardNav } from '../../core/utils/table.utils';
 import { SwrCacheService } from '../../core/services/admin-swr-cache.service';
@@ -30,6 +30,7 @@ interface CannedMacro {
 }
 
 import { AdminSavedViewsComponent } from '../../shared/components/saved-views/saved-views.component';
+import { AdminActiveFiltersBarComponent } from '../../shared/components/active-filters-bar/active-filters-bar.component';
 
 @Component({
   selector: 'admin-support',
@@ -37,8 +38,8 @@ import { AdminSavedViewsComponent } from '../../shared/components/saved-views/sa
   imports: [
     CommonModule, FormsModule, SkeletonComponent, TooltipDirective, SelectComponent,
     ExportModalComponent, ActionMenuComponent, PaginationComponent, ColumnCustomizerComponent,
-    AdminSearchInputComponent, AdminEmptyStateComponent, AdminSortHeaderComponent, DateRangePickerComponent,
-    AdminSavedViewsComponent, AdminIconComponent
+    AdminSearchInputComponent, AdminEmptyStateComponent, DateRangePickerComponent,
+    AdminSavedViewsComponent, AdminIconComponent, AdminActiveFiltersBarComponent
   ],
   templateUrl: './support.component.html',
   styleUrl: './support.component.scss',
@@ -279,7 +280,7 @@ export class SupportComponent implements OnInit, OnDestroy {
   ) { }
 
   ngOnInit(): void {
-    this.routeSub = this.route.queryParams.subscribe((params: any) => {
+    this.routeSub = this.route.queryParams.subscribe((params: Params) => {
       this.selectedPriority = params['priority'] || (params['card'] === 'urgent' ? 'Urgent' : '');
       this.selectedStatus = params['status'] || (params['card'] === 'pending' ? 'New' : params['card'] === 'resolved' ? 'Resolved' : '');
       this.selectedCategory = params['category'] || (params['card'] === 'dpdp' ? 'DPDP' : '');
@@ -306,17 +307,17 @@ export class SupportComponent implements OnInit, OnDestroy {
   }
 
   private updateUrlParams(): void {
-    const queryParams: any = {};
-    if (this.search) queryParams.search = this.search;
-    if (this.selectedStatus) queryParams.status = this.selectedStatus;
-    if (this.selectedPriority) queryParams.priority = this.selectedPriority;
-    if (this.selectedCategory) queryParams.category = this.selectedCategory;
-    if (this.startDate) queryParams.startDate = this.startDate;
-    if (this.endDate) queryParams.endDate = this.endDate;
-    if (this.sortBy && this.sortBy !== 'createdAt') queryParams.sort = this.sortBy;
-    if (this.sortOrder && this.sortOrder !== 'desc') queryParams.sortOrder = this.sortOrder;
-    if (this.pagination.page > 1) queryParams.page = this.pagination.page;
-    if (this.pagination.limit && this.pagination.limit !== 10) queryParams.limit = this.pagination.limit;
+    const queryParams: Params = {};
+    if (this.search) queryParams['search'] = this.search;
+    if (this.selectedStatus) queryParams['status'] = this.selectedStatus;
+    if (this.selectedPriority) queryParams['priority'] = this.selectedPriority;
+    if (this.selectedCategory) queryParams['category'] = this.selectedCategory;
+    if (this.startDate) queryParams['startDate'] = this.startDate;
+    if (this.endDate) queryParams['endDate'] = this.endDate;
+    if (this.sortBy && this.sortBy !== 'createdAt') queryParams['sort'] = this.sortBy;
+    if (this.sortOrder && this.sortOrder !== 'desc') queryParams['sortOrder'] = this.sortOrder;
+    if (this.pagination.page > 1) queryParams['page'] = this.pagination.page;
+    if (this.pagination.limit && this.pagination.limit !== 10) queryParams['limit'] = this.pagination.limit;
 
     this.router.navigate([], {
       relativeTo: this.route,
@@ -355,19 +356,13 @@ export class SupportComponent implements OnInit, OnDestroy {
     this.fetchContacts();
   }
 
-  onSearchInput(val: string): void {
-    this.search = val;
-    this.pagination.page = 1;
-    this.updateUrlParams();
-  }
-
   onSearchChange(query: string): void {
     this.search = query;
     this.pagination.page = 1;
     this.updateUrlParams();
   }
 
-  removeFilter(type: 'search' | 'status' | 'priority' | 'category' | 'dateRange'): void {
+  removeFilter(type: string): void {
     if (type === 'search') this.search = '';
     if (type === 'status') this.selectedStatus = '';
     if (type === 'priority') this.selectedPriority = '';
@@ -408,8 +403,8 @@ export class SupportComponent implements OnInit, OnDestroy {
     ];
   }
 
-  get activeQueryParamsObj(): Record<string, any> {
-    const obj: Record<string, any> = {};
+  get activeQueryParamsObj(): Record<string, string> {
+    const obj: Record<string, string> = {};
     if (this.selectedStatus) obj['status'] = this.selectedStatus;
     if (this.selectedPriority) obj['priority'] = this.selectedPriority;
     if (this.selectedCategory) obj['category'] = this.selectedCategory;
@@ -421,7 +416,7 @@ export class SupportComponent implements OnInit, OnDestroy {
     return obj;
   }
 
-  onSavedViewApply(savedParams: any): void {
+  onSavedViewApply(savedParams: Record<string, string>): void {
     this.selectedStatus = savedParams?.['status'] || '';
     this.selectedPriority = savedParams?.['priority'] || '';
     this.selectedCategory = savedParams?.['category'] || '';
@@ -429,7 +424,7 @@ export class SupportComponent implements OnInit, OnDestroy {
     this.startDate = savedParams?.['startDate'] || '';
     this.endDate = savedParams?.['endDate'] || '';
     this.sortBy = savedParams?.['sort'] || 'createdAt';
-    this.sortOrder = savedParams?.['sortOrder'] || 'desc';
+    this.sortOrder = savedParams?.['sortOrder'] === 'asc' ? 'asc' : 'desc';
     this.pagination.page = 1;
     this.updateUrlParams();
     this.cdr.markForCheck();
@@ -481,8 +476,14 @@ export class SupportComponent implements OnInit, OnDestroy {
       limit: this.pagination.limit
     };
 
+    interface SupportListPayload {
+      data?: ContactSubmissionItem[];
+      items?: ContactSubmissionItem[];
+      pagination?: { page?: number; limit?: number; total?: number; totalItems?: number; pages?: number; totalPages?: number };
+    }
+
     // 0ms Instant SWR Cache Hydration
-    const cached = this.swrCache.get<any>('support', params);
+    const cached = this.swrCache.get<{ data?: ContactSubmissionItem[]; pagination?: { page: number; limit: number; total: number; pages: number } }>('support', params);
     if (cached) {
       this.contacts = this.sortData(cached.data || []);
       if (cached.pagination) this.pagination = cached.pagination;
@@ -496,10 +497,11 @@ export class SupportComponent implements OnInit, OnDestroy {
     this.api.getContacts(params).pipe(
       smartLoading((val: boolean) => { this.isLoading = val; this.cdr.markForCheck(); }, showLoader)
     ).subscribe({
-      next: (res: any) => {
-        const rawItems = res.data || res.items || res || [];
+      next: (res: SupportListPayload | ContactSubmissionItem[]) => {
+        const envelope = Array.isArray(res) ? null : res;
+        const rawItems = Array.isArray(res) ? res : (envelope?.data || envelope?.items || []);
         this.contacts = this.sortData(rawItems);
-        const p = res.pagination || {};
+        const p = envelope?.pagination || {};
         const total = p.total ?? p.totalItems ?? this.contacts.length;
         const limit = p.limit || this.pagination.limit || 10;
         const pages = p.pages ?? p.totalPages ?? (Math.ceil(total / limit) || 1);
@@ -574,9 +576,9 @@ export class SupportComponent implements OnInit, OnDestroy {
     return 'Anonymous';
   }
 
-  private rowClickTimeout: any = null;
+  private rowClickTimeout: ReturnType<typeof setTimeout> | null = null;
 
-  onRowClick(id: any): void {
+  onRowClick(id: number | string): void {
     if (this.rowClickTimeout) {
       clearTimeout(this.rowClickTimeout);
     }
@@ -772,10 +774,11 @@ export class SupportComponent implements OnInit, OnDestroy {
 
     const headers = selectedCols.map(key => headerLabelsMap[key] || key);
     const rows = targetTickets.map(ticket => {
+      const record = ticket as unknown as Record<string, string | number | boolean | null | undefined>;
       return selectedCols.map(key => {
-        let val = (ticket as any)[key] ?? '';
+        let val = record[key] ?? '';
         if (key === 'fullName') val = this.getContactName(ticket);
-        return val;
+        return typeof val === 'object' ? JSON.stringify(val) : val;
       });
     });
 

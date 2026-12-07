@@ -343,81 +343,13 @@
               </admin-select>
             </div>
 
-            <!-- Active Filter Removable Chips Tray (Horizontal Scrollable with Edge Fade) -->
+            <!-- Active Filter Removable Chips Tray -->
             @if (activeFilterCount() > 0) {
-            <div
-              class="w-full flex items-center justify-between gap-3 pt-2.5 border-t border-slate-800/70 animate-fade-in">
-              <!-- Left Side: Fixed Label + Scrollable Chips Container -->
-              <div class="flex items-center gap-2.5 min-w-0 flex-1 relative overflow-hidden">
-                <!-- Active Filters Label -->
-                <span
-                  class="text-[10px] font-extrabold text-slate-400 uppercase tracking-wider flex items-center gap-1.5 shrink-0 select-none">
-                  <admin-icon name="filter" [size]="12" strokeWidth="2.5" cssClass="text-indigo-400"></admin-icon>
-                  <span>Active Filters ({{ activeFilterCount() }}):</span>
-                </span>
-
-                <!-- Scrollable Chips Container -->
-                <div
-                  class="flex items-center gap-2 overflow-x-auto no-scrollbar whitespace-nowrap py-1 pr-6 flex-1 scroll-smooth">
-                  @if (selectedCategory()) {
-                  <span
-                    class="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-indigo-500/20 border border-indigo-400/50 text-indigo-100 text-xs font-semibold shadow-sm backdrop-blur-md shrink-0">
-                    <span>Domain: {{ selectedCategoryLabel() }}</span>
-                    <button (click)="clearCategory()"
-                      class="w-4 h-4 rounded-full bg-indigo-400/30 hover:bg-rose-500 text-indigo-100 hover:text-white flex items-center justify-center text-[10px] transition-all cursor-pointer font-bold">✕</button>
-                  </span>
-                  }
-
-                  @if (selectedSeverity()) {
-                  <span
-                    class="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-rose-500/20 border border-rose-400/50 text-rose-100 text-xs font-semibold shadow-sm backdrop-blur-md shrink-0">
-                    <span>Severity: {{ selectedSeverityLabel() }}</span>
-                    <button (click)="clearSeverity()"
-                      class="w-4 h-4 rounded-full bg-rose-400/30 hover:bg-rose-500 text-rose-100 hover:text-white flex items-center justify-center text-[10px] transition-all cursor-pointer font-bold">✕</button>
-                  </span>
-                  }
-
-                  @if (selectedRole()) {
-                  <span
-                    class="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-purple-500/20 border border-purple-400/50 text-purple-100 text-xs font-semibold shadow-sm backdrop-blur-md shrink-0">
-                    <span>Role: {{ selectedRoleLabel() }}</span>
-                    <button (click)="clearRole()"
-                      class="w-4 h-4 rounded-full bg-purple-400/30 hover:bg-rose-500 text-purple-100 hover:text-white flex items-center justify-center text-[10px] transition-all cursor-pointer font-bold">✕</button>
-                  </span>
-                  }
-
-                  @if (startDate() || endDate()) {
-                  <span
-                    class="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-amber-500/20 border border-amber-400/50 text-amber-100 text-xs font-semibold shadow-sm backdrop-blur-md shrink-0">
-                    <span>Date: {{ dateRangeLabel() }}</span>
-                    <button (click)="clearDateRange()"
-                      class="w-4 h-4 rounded-full bg-amber-400/30 hover:bg-rose-500 text-amber-100 hover:text-white flex items-center justify-center text-[10px] transition-all cursor-pointer font-bold">✕</button>
-                  </span>
-                  }
-
-                  @if (searchQuery()) {
-                  <span
-                    class="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-sky-500/20 border border-sky-400/50 text-sky-100 text-xs font-semibold shadow-sm backdrop-blur-md shrink-0">
-                    <span>"{{ searchQuery() }}"</span>
-                    <button (click)="clearSearch()"
-                      class="w-4 h-4 rounded-full bg-sky-400/30 hover:bg-rose-500 text-sky-100 hover:text-white flex items-center justify-center text-[10px] transition-all cursor-pointer font-bold">✕</button>
-                  </span>
-                  }
-                </div>
-
-                <!-- Right Fade-out gradient edge hint -->
-                <div
-                  class="absolute right-0 top-0 bottom-0 w-8 bg-gradient-to-l from-slate-900 via-slate-900/80 to-transparent pointer-events-none z-10">
-                </div>
-              </div>
-
-              <!-- Right Side: Reset All Pill Button (Fixed at right edge) -->
-              <button (click)="resetAllFilters()"
-                class="shrink-0 px-3.5 py-1 rounded-full bg-rose-500/20 hover:bg-rose-500/35 border border-rose-400/50 text-rose-200 hover:text-white text-xs font-extrabold transition-all shadow-md shadow-rose-500/10 flex items-center gap-1.5 cursor-pointer active:scale-95 z-20">
-                <admin-icon name="refresh" [size]="13" strokeWidth="2.5"></admin-icon>
-                <span>Reset All ({{ activeFilterCount() }})</span>
-              </button>
-            </div>
+            <admin-active-filters-bar [pills]="activeFilterPills()" [shownCount]="pagination().total || events().length"
+              [totalCount]="stats().totalEvents || pagination().total || events().length"
+              clearTooltip="Reset all notification filters" (remove)="removeFilter($event)"
+              (clearAll)="resetAllFilters()">
+            </admin-active-filters-bar>
             }
           </div>
         </div>

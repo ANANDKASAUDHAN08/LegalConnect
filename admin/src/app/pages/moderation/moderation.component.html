@@ -389,71 +389,12 @@
       </div>
     </div>
 
-    <!-- ROW 2: Active Filters Badges & Result Counts (Matching Resources & Top SaaS UI) -->
-    <div
-      class="flex items-center justify-between gap-3 text-xs pt-2 border-t border-slate-800/60 min-h-[32px] w-full min-w-0">
-      @if (hasQueryFilter) {
-      <!-- Left Side: Filtered Badge (Static) -->
-      <div class="flex items-center gap-2 shrink-0">
-        <span
-          class="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-amber-500/10 border border-amber-500/30 text-amber-300 text-[10px] font-semibold shrink-0">
-          <span class="w-1.5 h-1.5 rounded-full bg-amber-400 animate-pulse"></span>
-          Filtered
-        </span>
-      </div>
-
-      <!-- Middle: Scrollable Active Filter Badges Container -->
-      <div class="active-chips-scroll-wrapper relative min-w-0 flex-1 flex items-center overflow-hidden">
-        <div class="active-chips-scroll flex items-center gap-1.5 overflow-x-auto min-w-0 w-full py-0.5">
-          @for (pill of activeFilterPills; track pill.key) {
-          <div [adminTooltip]="pill.label" tooltipPosition="top"
-            class="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-slate-800/90 border border-slate-700/80 text-sky-300 text-[10px] font-medium shadow-sm transition-all hover:border-sky-500/40 shrink-0 max-w-[210px]"
-            [class.text-amber-300]="pill.key === 'sort'" [class.border-amber-500]="pill.key === 'sort'">
-            @if (pill.key === 'sort') {
-            <admin-icon [name]="sortOrder === 'asc' ? 'sort-asc' : 'sort-desc'" [size]="10" [strokeWidth]="2.5"
-              cssClass="text-amber-400 shrink-0"></admin-icon>
-            }
-            <span class="truncate">{{ pill.label }}</span>
-            <button type="button" (click)="removeFilter(pill.key)"
-              class="hover:text-red-400 text-slate-400 ml-0.5 p-0.5 rounded transition-colors shrink-0"
-              [adminTooltip]="getFilterPillTooltip(pill)" tooltipPosition="top">
-              <admin-icon name="close" [size]="10" strokeWidth="2.5"></admin-icon>
-            </button>
-          </div>
-          }
-        </div>
-      </div>
-
-      <!-- Right Side: Clear All & Result Count -->
-      <div class="flex items-center gap-2.5 shrink-0 ml-auto pl-2">
-        <button (click)="resetAllFilters()"
-          class="text-amber-400 hover:text-amber-300 text-xs font-bold underline transition-colors shrink-0"
-          [adminTooltip]="'Reset all search and filters'" tooltipPosition="top">
-          Clear All
-        </button>
-        <span class="text-slate-600 font-light select-none">|</span>
-        <span class="text-slate-400 text-xs font-medium shrink-0">
-          Showing <strong class="text-slate-200">{{ reports.length }}</strong> matching
-          (filtered from <strong class="text-slate-200">{{ totalReportsCount }}</strong> total)
-        </span>
-      </div>
-      } @else {
-      <!-- Idle Status Indicator (Matches Resources Page Screenshot) -->
-      <div class="flex items-center gap-1.5 min-w-0">
-        <span class="text-slate-500 text-[11px] font-medium flex items-center gap-1.5">
-          <span class="w-1.5 h-1.5 rounded-full bg-emerald-400/80"></span>
-          All moderation queue filters active & up to date
-        </span>
-      </div>
-
-      <!-- Total Count -->
-      <div class="flex items-center gap-2 shrink-0 ml-auto">
-        <span class="text-slate-400 text-xs font-medium">
-          Showing all <strong class="text-slate-200">{{ totalReportsCount }}</strong> reports
-        </span>
-      </div>
-      }
-    </div>
+    <!-- ROW 2: Active Filters Badges & Result Counts -->
+    <admin-active-filters-bar [pills]="activeFilterBarPills" [isActive]="hasQueryFilter"
+      [shownCount]="pagination.total || reports.length" [totalCount]="totalReportsCount"
+      idleLabel="All moderation queue filters active & up to date" idleEntityLabel="reports"
+      clearTooltip="Reset all search and filters" (remove)="removeFilter($event)" (clearAll)="resetAllFilters()">
+    </admin-active-filters-bar>
 
     <!-- ROW 3 (Integrated Bulk Action Dock): Appears inside the filter card when rows are checked -->
     @if (selectedReportIds.size > 0) {
@@ -886,7 +827,7 @@
                   [class.active]="openActionMenuId === report.id"
                   (click)="toggleActionMenu(report.id, kebabBtn, $event)" [adminTooltip]="'Incident actions'"
                   tooltipPosition="left">
-                  <admin-icon name="more-horizontal" [size]="16"></admin-icon>
+                  <admin-icon name="more-vertical" [size]="16"></admin-icon>
                 </button>
               </div>
             </td>

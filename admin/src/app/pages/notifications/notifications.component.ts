@@ -9,7 +9,7 @@ import { Subscription, interval } from 'rxjs';
 import { HttpErrorResponse } from '@angular/common/http';
 import { AdminIconComponent } from '../../shared/components/icon/icon.component';
 
-import { ActivityStreamService, ActivityEvent, NotificationQueryParams } from '../../core/services/activity-stream.service';
+import { ActivityActionResponse, ActivityStreamService, ActivityEvent, NotificationQueryParams } from '../../core/services/activity-stream.service';
 import { ToastService } from '../../shared/services/toast.service';
 import { DialogService } from '../../shared/services/dialog.service';
 import { TooltipDirective } from '../../shared/directives/tooltip.directive';
@@ -23,6 +23,7 @@ import { AdminSearchInputComponent, AdminEmptyStateComponent } from '../../share
 import { ExportModalComponent, ExportConfig } from '../../shared/components/export-modal/export-modal.component';
 import { DateRangePickerComponent, DateRangeEvent } from '../../shared/components/date-range-picker/date-range-picker.component';
 import { ActionMenuComponent } from '../../shared/components/action-menu/action-menu.component';
+import { AdminActiveFiltersBarComponent, ActiveFilterPill } from '../../shared/components/active-filters-bar/active-filters-bar.component';
 
 export interface NotificationGroup {
   label: string;
@@ -45,7 +46,8 @@ export interface NotificationGroup {
     ExportModalComponent,
     DateRangePickerComponent,
     ActionMenuComponent,
-    AdminIconComponent
+    AdminIconComponent,
+    AdminActiveFiltersBarComponent
   ],
   templateUrl: './notifications.component.html',
   styleUrls: ['./notifications.component.scss'],
@@ -196,6 +198,34 @@ export class NotificationsComponent implements OnInit, OnDestroy {
   dateRangeLabel = computed(() => {
     return formatDateRange(this.startDate(), this.endDate());
   });
+
+  activeFilterPills = computed<ActiveFilterPill[]>(() => {
+    const pills: ActiveFilterPill[] = [];
+    if (this.selectedCategory()) {
+      pills.push({ key: 'category', label: `Domain: ${this.selectedCategoryLabel()}`, icon: 'briefcase', tone: 'indigo' });
+    }
+    if (this.selectedSeverity()) {
+      pills.push({ key: 'severity', label: `Severity: ${this.selectedSeverityLabel()}`, icon: 'alert-triangle', tone: 'rose' });
+    }
+    if (this.selectedRole()) {
+      pills.push({ key: 'role', label: `Role: ${this.selectedRoleLabel()}`, icon: 'users', tone: 'purple' });
+    }
+    if (this.startDate() || this.endDate()) {
+      pills.push({ key: 'dateRange', label: `Date: ${this.dateRangeLabel()}`, icon: 'calendar', tone: 'amber' });
+    }
+    if (this.searchQuery()) {
+      pills.push({ key: 'search', label: `Search: "${this.searchQuery()}"`, value: `"${this.searchQuery()}"`, icon: 'search', tone: 'sky' });
+    }
+    return pills;
+  });
+
+  removeFilter(key: string): void {
+    if (key === 'category') this.clearCategory();
+    else if (key === 'severity') this.clearSeverity();
+    else if (key === 'role') this.clearRole();
+    else if (key === 'dateRange') this.clearDateRange();
+    else if (key === 'search') this.clearSearch();
+  }
 
   // Grouped Notification Events (by Date: Today, Yesterday, Earlier)
   groupedEvents = computed<NotificationGroup[]>(() => {
@@ -371,6 +401,9 @@ export class NotificationsComponent implements OnInit, OnDestroy {
 
   // --- Fetching Data & Updating URL ---
   fetchData(isBackgroundPoll = false): void {
+    const sortVal = this.sortBy();
+    const typedSort: NonNullable<NotificationQueryParams['sortBy']> =
+      sortVal === 'oldest' || sortVal === 'severity' ? sortVal : 'newest';
     const query: NotificationQueryParams = {
       page: this.page(),
       limit: this.limit(),
@@ -378,7 +411,7 @@ export class NotificationsComponent implements OnInit, OnDestroy {
       severity: this.selectedSeverity() || 'all',
       category: this.selectedCategory() || 'all',
       tab: this.selectedTab(),
-      sortBy: (this.sortBy() as any) || 'newest',
+      sortBy: typedSort,
       targetRole: this.selectedRole() || 'all',
       startDate: this.startDate(),
       endDate: this.endDate()
@@ -396,7 +429,18 @@ export class NotificationsComponent implements OnInit, OnDestroy {
   }
 
   private updateUrlParams(): void {
-    const queryParams: any = {};
+    const queryParams: {
+      page?: number;
+      limit?: number;
+      search?: string;
+      severity?: string;
+      category?: string;
+      tab?: string;
+      targetRole?: string;
+      sortBy?: string;
+      startDate?: string;
+      endDate?: string;
+    } = {};
 
     if (this.page() > 1) queryParams.page = this.page();
     if (this.limit() !== 10) queryParams.limit = this.limit();
@@ -435,28 +479,28 @@ export class NotificationsComponent implements OnInit, OnDestroy {
     this.fetchData();
   }
 
-  setSeverity(sev: any): void {
+  setSeverity(sev: string): void {
     this.selectedSeverity.set(sev);
     this.page.set(1);
     this.clearSelection();
     this.fetchData();
   }
 
-  setCategory(cat: any): void {
+  setCategory(cat: string): void {
     this.selectedCategory.set(cat);
     this.page.set(1);
     this.clearSelection();
     this.fetchData();
   }
 
-  setRole(role: any): void {
+  setRole(role: string): void {
     this.selectedRole.set(role);
     this.page.set(1);
     this.clearSelection();
     this.fetchData();
   }
 
-  onSortChange(val: any): void {
+  onSortChange(val: string): void {
     this.sortBy.set(val);
     this.fetchData();
   }
@@ -603,7 +647,7 @@ export class NotificationsComponent implements OnInit, OnDestroy {
 
   // Undo Mark All Read State
   lastMarkedReadIds = signal<string[]>([]);
-  undoTimer: any = null;
+  undoTimer: ReturnType<typeof setInterval> | null = null;
   undoCountdown = signal<number>(0);
 
   markAllAsRead(): void {
@@ -615,7 +659,7 @@ export class NotificationsComponent implements OnInit, OnDestroy {
     const localUnreadIds = this.activityService.events().filter(e => !e.read).map(e => e.id);
 
     this.activityService.markAllAsRead().subscribe({
-      next: (res: any) => {
+      next: (res: ActivityActionResponse) => {
         const idsToSave = (res && res.unreadIds && res.unreadIds.length > 0) ? res.unreadIds : localUnreadIds;
         const count = (res && res.count) ? res.count : idsToSave.length;
 
@@ -628,7 +672,10 @@ export class NotificationsComponent implements OnInit, OnDestroy {
         this.undoTimer = setInterval(() => {
           const remaining = this.undoCountdown() - 1;
           if (remaining <= 0) {
-            clearInterval(this.undoTimer);
+            if (this.undoTimer) {
+              clearInterval(this.undoTimer);
+              this.undoTimer = null;
+            }
             this.undoCountdown.set(0);
             this.lastMarkedReadIds.set([]);
           } else {
