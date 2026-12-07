@@ -509,8 +509,13 @@ export class SpecializationsComponent implements OnInit, OnDestroy, AfterViewIni
     } else if (sort === 'rating') {
       sorted.sort((a, b) => (b.avgRating || 0) - (a.avgRating || 0));
     } else {
-      // Default: Popular first, then advocate count
+      // Default: sortOrder first (if explicitly set > 0), then Featured, then Popular, then advocate count
       sorted.sort((a, b) => {
+        const orderA = (a.sortOrder && a.sortOrder > 0) ? a.sortOrder : Number.MAX_SAFE_INTEGER;
+        const orderB = (b.sortOrder && b.sortOrder > 0) ? b.sortOrder : Number.MAX_SAFE_INTEGER;
+        if (orderA !== orderB) return orderA - orderB;
+        if (a.isFeatured && !b.isFeatured) return -1;
+        if (!a.isFeatured && b.isFeatured) return 1;
         if (a.popular && !b.popular) return -1;
         if (!a.popular && b.popular) return 1;
         return (b.advocateCount || 0) - (a.advocateCount || 0);
@@ -671,7 +676,7 @@ export class SpecializationsComponent implements OnInit, OnDestroy, AfterViewIni
       switchMap(id => {
         this.drawerLoading.set(true);
         return this.practiceService.fetchPracticeAreaDetail(id).pipe(
-          catchError(() => of({ success: false, data: null as any }))
+          catchError(() => of({ success: false, data: null }))
         );
       })
     ).subscribe(res => {
@@ -762,11 +767,11 @@ export class SpecializationsComponent implements OnInit, OnDestroy, AfterViewIni
     if (params['category']) {
       this.selectedCategory.set(params['category']);
     }
-    if (params['sort']) {
-      this.selectedSort.set(params['sort'] as any);
+    if (params['sort'] && ['popular', 'alpha-asc', 'alpha-desc', 'advocates', 'experience', 'rating'].includes(params['sort'])) {
+      this.selectedSort.set(params['sort'] as 'popular' | 'alpha-asc' | 'alpha-desc' | 'advocates' | 'experience' | 'rating');
     }
     if (params['view'] && ['grid', 'grouped', 'compact'].includes(params['view'])) {
-      this.viewMode.set(params['view'] as any);
+      this.viewMode.set(params['view'] as 'grid' | 'grouped' | 'compact');
     }
     if (params['page']) {
       const p = parseInt(params['page'], 10);
@@ -1293,7 +1298,7 @@ export class SpecializationsComponent implements OnInit, OnDestroy, AfterViewIni
             if (a.subfields?.length) txt += `    Subfields: ${a.subfields.join(', ')}\n`;
             if (a.relevantActs?.length) txt += `    Governing Acts: ${a.relevantActs.join(', ')}\n`;
             if (a.typicalForums?.length) txt += `    Forums: ${a.typicalForums.join(', ')}\n`;
-            txt += `    Advocates: ${a.advocateCount || 0} verified | Avg Exp: ${a.avgExperience || 10}+ yrs | Rating: ${a.avgRating || 4.8}/5\n`;
+            txt += `    Advocates: ${a.advocateCount || 0} verified | Avg Exp: ${a.avgExperience ? a.avgExperience + '+ yrs' : 'N/A'} | Rating: ${a.avgRating ? a.avgRating + '/5' : 'Unrated'}\n`;
             if (a.feeRange) txt += `    Consultation Fee: ₹${a.feeRange.median} (Range: ₹${a.feeRange.min} - ₹${a.feeRange.max})\n`;
             txt += `------------------------------------------------------------------------\n`;
           });
@@ -1333,7 +1338,11 @@ export class SpecializationsComponent implements OnInit, OnDestroy, AfterViewIni
     this.updateBodyScrollLock();
   }
 
-  applyMobileFilter(cat: string, sort: any, city: string) {
+  applyMobileFilter(
+    cat: string,
+    sort: 'popular' | 'alpha-asc' | 'alpha-desc' | 'advocates' | 'experience' | 'rating',
+    city: string
+  ) {
     this.selectedCategory.set(cat);
     this.selectedSort.set(sort);
     this.selectedCity.set(city);
@@ -1361,8 +1370,8 @@ export class SpecializationsComponent implements OnInit, OnDestroy, AfterViewIni
     return prob.id;
   }
 
-  trackByValue(_index: number, item: any): any {
-    return item?.value ?? item;
+  trackByValue<T extends { value?: unknown } | string | number>(_index: number, item: T): unknown {
+    return typeof item === 'object' && item !== null && 'value' in item ? item.value : item;
   }
 
   trackByString(_index: number, item: string): string {

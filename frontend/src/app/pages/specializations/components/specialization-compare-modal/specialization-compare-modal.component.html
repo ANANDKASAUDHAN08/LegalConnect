@@ -132,7 +132,7 @@
                 <span>Avg Experience:</span>
               </span>
               <span class="font-bold text-slate-700 dark:text-slate-200 text-[11px]">
-                {{ spec.avgExperience ? spec.avgExperience + 'y+' : '10y+' }}
+                {{ spec.avgExperience ? spec.avgExperience + 'y+' : '—' }}
               </span>
             </div>
 
@@ -142,9 +142,10 @@
                 <app-icon name="star" [size]="12" class="text-amber-500"></app-icon>
                 <span>Client Rating:</span>
               </span>
-              <span class="font-bold text-amber-500 flex items-center gap-1 text-[11px]">
-                <span>{{ spec.avgRating || 4.8 }}</span>
-                <span class="text-slate-400 font-normal text-[9.5px]">/ 5.0</span>
+              <span class="font-bold flex items-center gap-1 text-[11px]"
+                [ngClass]="spec.avgRating ? 'text-amber-500' : 'text-slate-400'">
+                <span>{{ spec.avgRating || 'Unrated' }}</span>
+                <span *ngIf="spec.avgRating" class="text-slate-400 font-normal text-[9.5px]">/ 5.0</span>
               </span>
             </div>
 
@@ -155,7 +156,7 @@
                 <span>Median Consult:</span>
               </span>
               <span class="font-bold text-purple-600 dark:text-purple-400 text-[11px]">
-                ₹{{ spec.feeRange?.median || 2500 }}
+                {{ spec.feeRange?.median ? '₹' + spec.feeRange?.median : 'On request' }}
               </span>
             </div>
           </div>

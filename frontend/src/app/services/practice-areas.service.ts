@@ -50,6 +50,7 @@ export interface LandmarkJudgmentPreview {
   issues?: string[];
   connectedSections?: string[];
   summary?: string;
+  isGeneralLandmark?: boolean;
 }
 
 export interface LawyerPreview {
@@ -127,7 +128,7 @@ export interface PracticeAreasResponse {
 
 export interface PracticeAreaDetailResponse {
   success: boolean;
-  data: PracticeArea;
+  data: PracticeArea | null;
 }
 
 export interface LawyerCompetitorPreview {
@@ -140,12 +141,12 @@ export interface LawyerCompetitorPreview {
 export interface LawyerPositionIntelligence {
   isPracticingInArea: boolean;
   lawyerName: string;
-  city: string;
-  rank: number;
+  city: string | null;
+  rank: number | null;
   totalInCity: number;
-  userFee: number;
-  medianFee: number;
-  diff: number;
+  userFee: number | null;
+  medianFee: number | null;
+  diff: number | null;
   percentile: string;
   verifiedCompetitors: LawyerCompetitorPreview[];
 }
@@ -219,7 +220,7 @@ export class PracticeAreasService {
 
   private cachedRequest$: Observable<PracticeAreasResponse> | null = null;
 
-  // Client-side fallback seed if backend connection fails
+  // Offline statutory taxonomy baseline (zero live market metrics — never fabricated)
   private readonly fallbackCatalog: PracticeArea[] = [
     {
       id: 'criminal-law',
@@ -236,12 +237,12 @@ export class PracticeAreasService {
       typicalForums: ['Sessions Court', 'High Court', 'Supreme Court of India'],
       popular: true,
       isFeatured: true,
-      advocateCount: 14,
-      avgExperience: 11.4,
-      avgRating: 4.8,
-      feeRange: { min: 1000, median: 2500, max: 7500 },
-      topCities: [{ city: 'Delhi', count: 6 }, { city: 'Mumbai', count: 4 }, { city: 'Bengaluru', count: 2 }],
-      availableNow: 5
+      advocateCount: 0,
+      avgExperience: 0,
+      avgRating: 0,
+      feeRange: { min: 0, median: 0, max: 0 },
+      topCities: [],
+      availableNow: 0
     },
     {
       id: 'bail-matters',
@@ -258,12 +259,12 @@ export class PracticeAreasService {
       typicalForums: ['Magistrate Court', 'Sessions Court', 'High Court'],
       popular: true,
       isFeatured: true,
-      advocateCount: 19,
-      avgExperience: 10.2,
-      avgRating: 4.7,
-      feeRange: { min: 1500, median: 3000, max: 8000 },
-      topCities: [{ city: 'Delhi', count: 8 }, { city: 'Jaipur', count: 4 }, { city: 'Lucknow', count: 3 }],
-      availableNow: 7
+      advocateCount: 0,
+      avgExperience: 0,
+      avgRating: 0,
+      feeRange: { min: 0, median: 0, max: 0 },
+      topCities: [],
+      availableNow: 0
     },
     {
       id: 'property-disputes',
@@ -280,12 +281,12 @@ export class PracticeAreasService {
       typicalForums: ['Civil Court (Senior Division)', 'District Court', 'Revenue Tribunal'],
       popular: true,
       isFeatured: true,
-      advocateCount: 18,
-      avgExperience: 14.5,
-      avgRating: 4.9,
-      feeRange: { min: 2000, median: 4000, max: 10000 },
-      topCities: [{ city: 'Mumbai', count: 7 }, { city: 'Delhi', count: 5 }, { city: 'Pune', count: 3 }],
-      availableNow: 6
+      advocateCount: 0,
+      avgExperience: 0,
+      avgRating: 0,
+      feeRange: { min: 0, median: 0, max: 0 },
+      topCities: [],
+      availableNow: 0
     },
     {
       id: 'cyber-crime',
@@ -302,12 +303,12 @@ export class PracticeAreasService {
       typicalForums: ['Cyber Crime Police Stations', 'Adjudicating Officer IT Act', 'Sessions Court'],
       popular: true,
       isFeatured: true,
-      advocateCount: 12,
-      avgExperience: 8.8,
-      avgRating: 4.6,
-      feeRange: { min: 1500, median: 3500, max: 9000 },
-      topCities: [{ city: 'Bengaluru', count: 5 }, { city: 'Hyderabad', count: 3 }, { city: 'Delhi', count: 2 }],
-      availableNow: 4
+      advocateCount: 0,
+      avgExperience: 0,
+      avgRating: 0,
+      feeRange: { min: 0, median: 0, max: 0 },
+      topCities: [],
+      availableNow: 0
     },
     {
       id: 'family-law',
@@ -324,12 +325,12 @@ export class PracticeAreasService {
       typicalForums: ['Family Court', 'High Court'],
       popular: true,
       isFeatured: true,
-      advocateCount: 16,
-      avgExperience: 12.0,
-      avgRating: 4.8,
-      feeRange: { min: 1000, median: 2500, max: 6000 },
-      topCities: [{ city: 'Delhi', count: 5 }, { city: 'Mumbai', count: 4 }, { city: 'Kolkata', count: 3 }],
-      availableNow: 6
+      advocateCount: 0,
+      avgExperience: 0,
+      avgRating: 0,
+      feeRange: { min: 0, median: 0, max: 0 },
+      topCities: [],
+      availableNow: 0
     },
     {
       id: 'corporate-law',
@@ -346,12 +347,12 @@ export class PracticeAreasService {
       typicalForums: ['NCLT', 'NCLAT', 'High Court'],
       popular: true,
       isFeatured: true,
-      advocateCount: 15,
-      avgExperience: 13.2,
-      avgRating: 4.9,
-      feeRange: { min: 3000, median: 6000, max: 15000 },
-      topCities: [{ city: 'Mumbai', count: 8 }, { city: 'Bengaluru', count: 4 }, { city: 'Delhi', count: 3 }],
-      availableNow: 5
+      advocateCount: 0,
+      avgExperience: 0,
+      avgRating: 0,
+      feeRange: { min: 0, median: 0, max: 0 },
+      topCities: [],
+      availableNow: 0
     }
   ];
 
@@ -427,7 +428,7 @@ export class PracticeAreasService {
         if (match) {
           return of({ success: true, data: match });
         }
-        return of({ success: false, data: null as any });
+        return of({ success: false, data: null });
       })
     );
   }

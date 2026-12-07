@@ -64,6 +64,10 @@
               <app-icon name="calendar" [size]="9"></app-icon>
               <span>{{ item.decisionDate }}</span>
             </span>
+            <span *ngIf="item.isGeneralLandmark"
+              class="px-1.5 py-0.5 rounded text-[8.5px] sm:text-[9px] font-semibold bg-slate-200/80 dark:bg-slate-700/80 text-slate-600 dark:text-slate-300">
+              General Constitutional Precedent
+            </span>
           </div>
         </div>
 

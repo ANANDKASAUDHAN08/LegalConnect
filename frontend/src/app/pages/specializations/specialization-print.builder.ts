@@ -27,20 +27,20 @@ export class SpecializationPrintBuilder {
       },
       {
         label: 'Average Experience',
-        value: `${target.avgExperience ? target.avgExperience + ' yrs' : '10+ yrs'}`,
+        value: `${target.avgExperience ? target.avgExperience + ' yrs' : 'On profile'}`,
         sub: 'Litigation Practice',
         accent: 'emerald'
       },
       {
         label: 'Client Satisfaction',
-        value: `${target.avgRating ? target.avgRating + ' / 5' : '4.8 / 5'}`,
+        value: `${target.avgRating ? target.avgRating + ' / 5' : 'Unrated'}`,
         sub: 'Verified Reviews',
         accent: 'amber'
       },
       {
         label: 'Consultation Fee',
-        value: target.feeRange?.median ? `₹${target.feeRange.median}` : '₹2,500',
-        sub: target.feeRange ? `Range: ₹${target.feeRange.min} – ₹${target.feeRange.max}` : 'Per Session',
+        value: target.feeRange?.median ? `₹${target.feeRange.median}` : 'On request',
+        sub: (target.feeRange?.min && target.feeRange?.max) ? `Range: ₹${target.feeRange.min} – ₹${target.feeRange.max}` : 'Per Session',
         accent: 'purple'
       }
     ];
@@ -212,7 +212,7 @@ export class SpecializationPrintBuilder {
       const actsList = (a.relevantActs || []).slice(0, 3).join(', ') + ((a.relevantActs?.length || 0) > 3 ? ` +${a.relevantActs.length - 3} more` : '');
       const subfieldsList = (a.subfields || []).slice(0, 3).join(' • ');
       const forumsList = (a.typicalForums || []).slice(0, 2).join('; ');
-      const fee = a.feeRange?.median ? `₹${a.feeRange.median}` : '₹2,500';
+      const fee = a.feeRange?.median ? `₹${a.feeRange.median}` : 'On request';
 
       return {
         sno: (idx + 1).toString(),
@@ -220,7 +220,7 @@ export class SpecializationPrintBuilder {
         category: `<span style="font-weight:700;color:#1e40af;font-size:9px;">${e(a.category)}</span>`,
         statutoryActs: `<div style="font-size:8.5px;font-family:monospace;color:#1e293b;">${e(actsList || 'General Statutes')}</div>`,
         forums: `<div style="font-size:8.5px;color:#334155;">${e(forumsList || 'District & High Courts')}</div>`,
-        counsel: `<div style="font-weight:700;color:#0f172a;font-size:9.5px;">${a.advocateCount || 0} Counsel</div><div style="font-size:8px;color:#64748b;">Exp: ${a.avgExperience || 10}+ yrs · ${fee}</div>`
+        counsel: `<div style="font-weight:700;color:#0f172a;font-size:9.5px;">${a.advocateCount || 0} Counsel</div><div style="font-size:8px;color:#64748b;">Exp: ${a.avgExperience ? a.avgExperience + '+ yrs' : '—'} · ${fee}</div>`
       };
     });
 
@@ -261,7 +261,7 @@ export class SpecializationPrintBuilder {
               </div>
               <div style="text-align:right;flex-shrink:0;">
                 <span style="font-size:8px;font-weight:800;padding:2px 6px;border-radius:4px;background:#eff6ff;color:#1e40af;">${a.advocateCount || 0} Advocates</span>
-                <div style="font-size:8px;color:#64748b;margin-top:2px;">Avg ${a.avgRating ? a.avgRating + '★' : '4.8★'} · ${a.avgExperience || 10}+ yrs</div>
+                <div style="font-size:8px;color:#64748b;margin-top:2px;">Avg ${a.avgRating ? a.avgRating + '★' : 'Unrated'} · ${a.avgExperience ? a.avgExperience + '+ yrs' : 'On profile'}</div>
               </div>
             </div>
             <div style="font-size:9px;color:#334155;line-height:1.45;margin:4px 0 6px;">${e(a.description)}</div>

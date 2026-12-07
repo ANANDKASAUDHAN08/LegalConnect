@@ -175,10 +175,12 @@
       <div
         class="p-2 sm:p-2.5 rounded-lg sm:rounded-xl bg-white/80 dark:bg-slate-800/80 border border-indigo-200/60 dark:border-indigo-800/60">
         <div class="text-[9.5px] text-slate-500">Platform Median Fee</div>
-        <div class="text-sm sm:text-base font-black text-slate-900 dark:text-white mt-0.5">₹{{
-          lawyerPosition()!.median }}</div>
+        <div class="text-sm sm:text-base font-black text-slate-900 dark:text-white mt-0.5">
+          {{ lawyerPosition()!.median !== null ? ('₹' + lawyerPosition()!.median) : '—' }}
+        </div>
         <div class="text-[8.5px] text-slate-400 truncate">
-          {{ lawyerPosition()!.diff > 0 ? '+₹' + lawyerPosition()!.diff + ' vs median' : 'Within median band' }}
+          {{ lawyerPosition()!.diff === null ? 'Fee benchmark pending' : (lawyerPosition()!.diff! > 0 ? '+₹' +
+          lawyerPosition()!.diff + ' vs median' : 'Within median band') }}
         </div>
       </div>
       <div
@@ -308,7 +310,7 @@
         <app-icon name="wallet" [size]="13" class="text-purple-500"></app-icon>
       </div>
       <div class="text-lg sm:text-xl font-black text-purple-600 dark:text-purple-400 leading-tight">
-        ₹{{ spec.feeRange?.median || 2500 }}
+        {{ spec.feeRange?.median ? ('₹' + spec.feeRange?.median) : 'On request' }}
       </div>
       <div
         class="text-[9.5px] sm:text-[10px] text-purple-500 dark:text-purple-400 flex items-center gap-0.5 truncate font-semibold">
@@ -511,9 +513,10 @@
 
     <div class="space-y-1.5">
       <div class="flex justify-between text-xs font-bold">
-        <span class="text-slate-500">Min: ₹{{ spec.feeRange?.min || 1000 }}</span>
-        <span class="text-blue-600 dark:text-blue-400">Typical: ₹{{ spec.feeRange?.median || 2500 }}</span>
-        <span class="text-slate-500">Max: ₹{{ spec.feeRange?.max || 8000 }}</span>
+        <span class="text-slate-500">Min: {{ spec.feeRange?.min ? ('₹' + spec.feeRange?.min) : '—' }}</span>
+        <span class="text-blue-600 dark:text-blue-400">Typical: {{ spec.feeRange?.median ? ('₹' + spec.feeRange?.median)
+          : 'On request' }}</span>
+        <span class="text-slate-500">Max: {{ spec.feeRange?.max ? ('₹' + spec.feeRange?.max) : '—' }}</span>
       </div>
       <!-- Progress Bar -->
       <div class="h-2 w-full rounded-full bg-slate-200 dark:bg-slate-700 overflow-hidden relative">

@@ -100,6 +100,7 @@ export interface DiagnosticQuestion {
 
 export interface DiagnosticCrisis {
   id: string;
+  crisisId?: string;
   title: string;
   title_hi: string;
   icon: IconName;
@@ -341,7 +342,7 @@ export class RightsService {
     }).catch(() => { /* Ignore IDB read failures */ });
   }
 
-  private saveOfflineCacheToIDB(rights: any[], categories: any[]): void {
+  private saveOfflineCacheToIDB(rights: StatutoryRight[], categories: RightsCategoryCount[]): void {
     this.db.saveRightsCache(rights, categories).catch(() => {
       // Ignore IDB write failures
     });
@@ -532,18 +533,38 @@ export class RightsService {
 
   // Diagnostic Crises & Decision Trees
   fetchDiagnostics(): Observable<DiagnosticCrisis[]> {
-    return this.http.get<{ success: boolean; data: any[] }>(`${this.apiUrl}/diagnostics`).pipe(
+    interface RawDiagnosticQuestion {
+      id: string;
+      question: string;
+      question_hi?: string;
+      hint: string;
+      hint_hi?: string;
+    }
+    interface RawDiagnosticCrisis {
+      _id?: string;
+      id?: string;
+      crisisId?: string;
+      title: string;
+      title_hi?: string;
+      icon?: string;
+      color?: string;
+      summary: string;
+      summary_hi?: string;
+      questions?: RawDiagnosticQuestion[];
+    }
+    return this.http.get<{ success: boolean; data: RawDiagnosticCrisis[] }>(`${this.apiUrl}/diagnostics`).pipe(
       tap(res => {
         if (res && res.success && Array.isArray(res.data) && res.data.length > 0) {
           const mapped: DiagnosticCrisis[] = res.data.map(item => ({
-            id: item.id || item.crisisId || item._id,
+            id: item.id || item.crisisId || item._id || 'police',
+            crisisId: item.crisisId,
             title: item.title,
             title_hi: item.title_hi || item.title,
             icon: (item.icon as IconName) || 'shield',
             color: item.color || 'blue',
             summary: item.summary,
             summary_hi: item.summary_hi || item.summary,
-            questions: (item.questions || []).map((q: any) => ({
+            questions: (item.questions || []).map(q => ({
               id: q.id,
               question: q.question,
               question_hi: q.question_hi || q.question,
@@ -580,5 +601,16 @@ export class RightsService {
         this.diagnosticCrises.set(cached);
       }
     }).catch(() => { });
+  }
+
+  trackTelemetry(payload: {
+    eventType: 'notice_download' | 'view' | 'search';
+    rightId?: string;
+    category?: string;
+    query?: string;
+  }): void {
+    this.http.post(`${this.apiUrl}/telemetry`, payload).pipe(
+      catchError(() => of(null))
+    ).subscribe();
   }
 }

@@ -21,7 +21,13 @@ import { toSignal } from '@angular/core/rxjs-interop';
 import { CommonModule } from '@angular/common';
 import { RouterLink, Router } from '@angular/router';
 import {
+  ActiveClientMatter,
+  ForumJourneyStage,
+  LawyerPositionIntelligence,
   PracticeArea,
+  PracticeAreaDemandIntelligence,
+  PracticeAreaFaq,
+  PracticeAreaTopCity,
   LawyerPreview,
   ResolvedBareAct,
   LandmarkJudgmentPreview,
@@ -182,9 +188,9 @@ export class SpecializationDetailDrawerComponent implements OnInit, OnDestroy, O
   alertChannels = signal<Set<'in_app' | 'email'>>(new Set(['in_app', 'email']));
 
   // Backend intelligence signals (L2, L3, C1)
-  serverLawyerPosition = signal<any>(null);
-  demandIntelligence = signal<any>(null);
-  activeMatter = signal<any>(null);
+  serverLawyerPosition = signal<LawyerPositionIntelligence | null>(null);
+  demandIntelligence = signal<PracticeAreaDemandIntelligence | null>(null);
+  activeMatter = signal<ActiveClientMatter | null>(null);
 
   // Advocate sorting & filtering in drawer
   advocateSort = signal<'rating' | 'experience' | 'fee'>('rating');
@@ -443,18 +449,18 @@ export class SpecializationDetailDrawerComponent implements OnInit, OnDestroy, O
     if (!this.isLawyer() || !this.spec) return null;
     const srv = this.serverLawyerPosition();
     const user = this.tokenStorage.getCachedUser();
-    const median = this.spec.feeRange?.median || 2500;
-    const userFee = srv?.userFee || 2000;
-    const diff = srv ? srv.diff : (userFee - median);
+    const median = this.spec.feeRange?.median ? this.spec.feeRange.median : null;
+    const userFee = srv?.userFee ?? null;
+    const diff = srv ? srv.diff : (userFee !== null && median !== null ? userFee - median : null);
     return {
       name: srv?.lawyerName || user?.fullName || 'Advocate',
       city: srv?.city || this.userCity(),
       userFee,
-      median: srv?.medianFee || median,
+      median: srv?.medianFee ?? median,
       diff,
-      rank: srv?.rank || null,
-      totalInCity: srv?.totalInCity || null,
-      percentile: srv?.percentile || (diff > 0 ? 'Top 30% Premium' : 'Competitive Fee Tier'),
+      rank: srv?.rank ?? null,
+      totalInCity: srv?.totalInCity ?? 0,
+      percentile: srv?.percentile || (diff !== null ? (diff > 0 ? 'Top 30% Premium' : 'Competitive Fee Tier') : 'Market Benchmark Pending'),
       isPracticingInArea: srv ? srv.isPracticingInArea : true,
       verifiedCompetitors: srv?.verifiedCompetitors || []
     };
@@ -686,7 +692,7 @@ export class SpecializationDetailDrawerComponent implements OnInit, OnDestroy, O
     const areaId = this.spec.id;
 
     if (this.isLawyer()) {
-      const currentFee = this.lawyerPosition()?.userFee || 2000;
+      const currentFee = this.lawyerPosition()?.userFee ?? undefined;
       this.practiceService.getLawyerPosition(areaId, this.userCity(), currentFee).subscribe({
         next: (data) => {
           if (data) {
@@ -933,8 +939,8 @@ export class SpecializationDetailDrawerComponent implements OnInit, OnDestroy, O
 
   getSimpleTagline(spec: PracticeArea): string {
     // 1. If backend database contains a real simpleTagline, prioritize it dynamically
-    if ((spec as any).simpleTagline) {
-      return (spec as any).simpleTagline;
+    if (spec.simpleTagline) {
+      return spec.simpleTagline;
     }
 
     const id = (spec.id || '').toLowerCase();
@@ -976,8 +982,8 @@ export class SpecializationDetailDrawerComponent implements OnInit, OnDestroy, O
 
   getSimpleDescription(spec: PracticeArea): string {
     // 1. If backend database contains a real simpleDescription, prioritize it dynamically
-    if ((spec as any).simpleDescription) {
-      return (spec as any).simpleDescription;
+    if (spec.simpleDescription) {
+      return spec.simpleDescription;
     }
 
     const id = (spec.id || '').toLowerCase();
@@ -1693,7 +1699,7 @@ Your lawyer appears before the Magistrate or Sessions Court within hours to ensu
   }
 
   // TrackBy functions for performant OnPush rendering
-  trackByCity(_index: number, item: any): string {
+  trackByCity(_index: number, item: PracticeAreaTopCity): string {
     return item.city || String(_index);
   }
 
@@ -1709,27 +1715,27 @@ Your lawyer appears before the Magistrate or Sessions Court within hours to ensu
     return _index;
   }
 
-  trackByActName(_index: number, item: any): string {
-    return item.name || item;
+  trackByActName(_index: number, item: ResolvedBareAct | string): string {
+    return typeof item === 'string' ? item : item.name;
   }
 
-  trackByCaseId(_index: number, item: any): string {
+  trackByCaseId(_index: number, item: LandmarkJudgmentPreview): string {
     return item.caseId || item.citation || String(_index);
   }
 
-  trackByAdvocateId(_index: number, item: any): string {
+  trackByAdvocateId(_index: number, item: LawyerPreview & { id?: string }): string {
     return item._id || item.id || String(_index);
   }
 
-  trackByStepStage(_index: number, item: any): string {
+  trackByStepStage(_index: number, item: ForumJourneyStage): string {
     return item.stage || String(_index);
   }
 
-  trackByFaq(_index: number, item: any): string {
+  trackByFaq(_index: number, item: PracticeAreaFaq): string {
     return item.q || String(_index);
   }
 
-  trackByTimeline(_index: number, item: any): string {
+  trackByTimeline(_index: number, item: { court?: string }): string {
     return item.court || String(_index);
   }
 

@@ -753,7 +753,8 @@
       class="p-3 rounded-xl bg-amber-500/10 border border-amber-500/20 text-amber-800 dark:text-amber-300 flex items-center justify-between gap-4 text-xs">
       <div class="flex items-center gap-2">
         <app-icon name="alert-circle" [size]="15" class="text-amber-500 shrink-0"></app-icon>
-        <span>Live server sync was interrupted. Displaying cached practice taxonomy.</span>
+        <span>Live server sync was interrupted. Displaying offline statutory taxonomy (live advocate metrics
+          unavailable).</span>
       </div>
       <button (click)="retryLoad()" [appTooltip]="'Retry synchronization with server'" tooltipPlacement="top"
         class="px-3 py-1 bg-amber-600 hover:bg-amber-700 text-white font-bold rounded-lg cursor-pointer border-0 shrink-0 transition">
@@ -1044,20 +1045,20 @@
 
                 <!-- Experience -->
                 <td class="py-2.5 px-3 text-slate-700 dark:text-slate-300 font-semibold">
-                  {{ spec.avgExperience ? spec.avgExperience + ' yrs' : '10+ yrs' }}
+                  {{ spec.avgExperience ? spec.avgExperience + ' yrs' : '—' }}
                 </td>
 
                 <!-- Rating -->
                 <td class="py-2.5 px-3">
                   <div class="flex items-center gap-1 font-bold text-slate-700 dark:text-slate-200">
                     <app-icon name="star" [size]="10" class="text-amber-500"></app-icon>
-                    <span>{{ spec.avgRating || 4.8 }}</span>
+                    <span>{{ spec.avgRating || '—' }}</span>
                   </div>
                 </td>
 
                 <!-- Consult Fee -->
                 <td class="py-2.5 px-3 font-semibold text-slate-700 dark:text-slate-200">
-                  {{ spec.feeRange?.median ? '₹' + spec.feeRange?.median : '₹2,500' }} / session
+                  {{ spec.feeRange?.median ? '₹' + spec.feeRange?.median + ' / session' : 'On request' }}
                 </td>
 
                 <!-- Advocates -->
@@ -1114,12 +1115,12 @@
                   <span class="truncate">{{ spec.category }}</span>
                   <span class="text-slate-300 dark:text-slate-600">•</span>
                   <span class="shrink-0 font-medium text-slate-700 dark:text-slate-300">
-                    {{ spec.feeRange?.median ? '₹' + spec.feeRange?.median : '₹2,500' }}
+                    {{ spec.feeRange?.median ? '₹' + spec.feeRange?.median : 'On request' }}
                   </span>
                   <span class="text-slate-300 dark:text-slate-600">•</span>
                   <span class="flex items-center gap-0.5 shrink-0 font-bold text-amber-500">
                     <app-icon name="star" [size]="9"></app-icon>
-                    <span>{{ spec.avgRating || 4.8 }}</span>
+                    <span>{{ spec.avgRating || '—' }}</span>
                   </span>
                 </div>
               </div>

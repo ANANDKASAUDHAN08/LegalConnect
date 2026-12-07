@@ -207,10 +207,10 @@
             </span>
             <span class="text-slate-300 dark:text-slate-600 shrink-0">•</span>
             <span class="inline-flex items-center gap-0.5 font-bold shrink-0"
-              [appTooltip]="'Client rating: ' + (advocate.rating || 4.8) + ' / 5.0'"
+              [appTooltip]="advocate.rating ? ('Client rating: ' + advocate.rating + ' / 5.0') : 'Rating pending client reviews'"
               [ngClass]="advocateSort() === 'rating' ? 'text-amber-500 dark:text-amber-400 font-extrabold' : 'text-amber-500'">
               <app-icon name="star" [size]="9.5"></app-icon>
-              <span>{{ advocate.rating }}</span>
+              <span>{{ advocate.rating || '—' }}</span>
             </span>
             <ng-container *ngIf="advocate.languagesSpoken?.length">
               <span class="text-slate-300 dark:text-slate-600 shrink-0">•</span>
@@ -231,12 +231,17 @@
               class="px-1.5 py-0.5 rounded text-[10px] sm:text-[10.5px] font-black bg-emerald-500/15 text-emerald-600 dark:text-emerald-400 border border-emerald-500/30 cursor-default">
               Free
             </div>
-            <div *ngIf="advocate.consultationFee !== 0"
+            <div *ngIf="advocate.consultationFee !== 0 && advocate.consultationFee && advocate.consultationFee > 0"
               [appTooltip]="'₹' + advocate.consultationFee + ' per 30-minute consultation'"
               class="text-xs sm:text-[13px] font-black leading-tight tracking-tight cursor-default"
               [ngClass]="advocateSort() === 'fee' ? 'text-emerald-600 dark:text-emerald-400 font-black' : 'text-slate-900 dark:text-white'">
-              ₹{{ advocate.consultationFee || 1500 }}
+              ₹{{ advocate.consultationFee }}
               <span class="text-[9px] font-normal text-slate-400 dark:text-slate-500">/ 30m</span>
+            </div>
+            <div *ngIf="advocate.consultationFee !== 0 && (!advocate.consultationFee || advocate.consultationFee <= 0)"
+              [appTooltip]="'Consultation fee shared upon inquiry'"
+              class="text-[10.5px] sm:text-[11px] font-bold text-slate-500 dark:text-slate-400 cursor-default">
+              On request
             </div>
           </div>
 

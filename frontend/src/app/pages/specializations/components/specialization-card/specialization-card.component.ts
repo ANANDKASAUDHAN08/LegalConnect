@@ -50,6 +50,70 @@ export class SpecializationCardComponent {
     'sarfaesi': 'Securitisation and Asset Reconstruction Act'
   };
 
+  private readonly accentThemes: Record<string, { icon: string; glow: string; borderHover: string }> = {
+    blue: {
+      icon: 'text-blue-600 dark:text-blue-400 group-hover:bg-blue-500/10 group-hover:border-blue-500/30',
+      glow: 'from-blue-500/[0.05] dark:from-blue-400/[0.07]',
+      borderHover: 'hover:border-blue-500/50 dark:hover:border-blue-400/40'
+    },
+    emerald: {
+      icon: 'text-emerald-600 dark:text-emerald-400 group-hover:bg-emerald-500/10 group-hover:border-emerald-500/30',
+      glow: 'from-emerald-500/[0.05] dark:from-emerald-400/[0.07]',
+      borderHover: 'hover:border-emerald-500/50 dark:hover:border-emerald-400/40'
+    },
+    amber: {
+      icon: 'text-amber-600 dark:text-amber-400 group-hover:bg-amber-500/10 group-hover:border-amber-500/30',
+      glow: 'from-amber-500/[0.05] dark:from-amber-400/[0.07]',
+      borderHover: 'hover:border-amber-500/50 dark:hover:border-amber-400/40'
+    },
+    purple: {
+      icon: 'text-purple-600 dark:text-purple-400 group-hover:bg-purple-500/10 group-hover:border-purple-500/30',
+      glow: 'from-purple-500/[0.05] dark:from-purple-400/[0.07]',
+      borderHover: 'hover:border-purple-500/50 dark:hover:border-purple-400/40'
+    },
+    rose: {
+      icon: 'text-rose-600 dark:text-rose-400 group-hover:bg-rose-500/10 group-hover:border-rose-500/30',
+      glow: 'from-rose-500/[0.05] dark:from-rose-400/[0.07]',
+      borderHover: 'hover:border-rose-500/50 dark:hover:border-rose-400/40'
+    },
+    red: {
+      icon: 'text-rose-600 dark:text-rose-400 group-hover:bg-rose-500/10 group-hover:border-rose-500/30',
+      glow: 'from-rose-500/[0.05] dark:from-rose-400/[0.07]',
+      borderHover: 'hover:border-rose-500/50 dark:hover:border-rose-400/40'
+    },
+    pink: {
+      icon: 'text-pink-600 dark:text-pink-400 group-hover:bg-pink-500/10 group-hover:border-pink-500/30',
+      glow: 'from-pink-500/[0.05] dark:from-pink-400/[0.07]',
+      borderHover: 'hover:border-pink-500/50 dark:hover:border-pink-400/40'
+    },
+    cyan: {
+      icon: 'text-cyan-600 dark:text-cyan-400 group-hover:bg-cyan-500/10 group-hover:border-cyan-500/30',
+      glow: 'from-cyan-500/[0.05] dark:from-cyan-400/[0.07]',
+      borderHover: 'hover:border-cyan-500/50 dark:hover:border-cyan-400/40'
+    },
+    indigo: {
+      icon: 'text-indigo-600 dark:text-indigo-400 group-hover:bg-indigo-500/10 group-hover:border-indigo-500/30',
+      glow: 'from-indigo-500/[0.05] dark:from-indigo-400/[0.07]',
+      borderHover: 'hover:border-indigo-500/50 dark:hover:border-indigo-400/40'
+    }
+  };
+
+  /** Resolves the admin-configured accent palette with graceful fallback to blue/category default. */
+  get accentStyle(): { icon: string; glow: string; borderHover: string } {
+    const key = (this.spec?.accent || '').toLowerCase().trim();
+    if (key && this.accentThemes[key]) {
+      return this.accentThemes[key];
+    }
+    if (this.theme?.iconTint) {
+      return {
+        icon: `${this.theme.iconTint} group-hover:bg-blue-500/10 group-hover:border-blue-500/30`,
+        glow: 'from-blue-500/[0.04] dark:from-blue-400/[0.06]',
+        borderHover: 'hover:border-blue-500/50 dark:hover:border-blue-400/40'
+      };
+    }
+    return this.accentThemes['blue'];
+  }
+
   getDisplayName(): string {
     if (this.isHindi && this.spec.name_hi) return this.spec.name_hi;
     return this.spec.name;

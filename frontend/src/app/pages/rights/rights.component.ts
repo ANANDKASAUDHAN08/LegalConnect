@@ -1347,6 +1347,12 @@ export class RightsComponent implements OnInit, OnDestroy {
           { label: 'Audit Timestamp', value: new Date().toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric' }) }
         ]
       });
+      this.rightsService.trackTelemetry({
+        eventType: 'notice_download',
+        rightId: r.id,
+        category: r.category,
+        query: r.title
+      });
     } catch (err) {
       console.error('[RightsComponent] Single Dossier PDF Export error:', err);
       this.snackbar.show('Failed to compile dossier PDF.', 'error');
@@ -1569,10 +1575,10 @@ export class RightsComponent implements OnInit, OnDestroy {
       document.querySelectorAll('.app-tooltip-instance').forEach(el => el.remove());
     }
     const crises = this.rightsService.diagnosticCrises();
-    if (crisisId && crises.some(c => c.id === crisisId || (c as any).crisisId === crisisId)) {
+    if (crisisId && crises.some(c => c.id === crisisId || c.crisisId === crisisId)) {
       this.selectedCrisisId.set(crisisId);
     } else {
-      const defaultId = crises[0]?.id || (crises[0] as any)?.crisisId || 'police';
+      const defaultId = crises[0]?.id || crises[0]?.crisisId || 'police';
       this.selectedCrisisId.set(defaultId);
     }
     this.isDiagnosticOpen.set(true);
@@ -1641,6 +1647,11 @@ export class RightsComponent implements OnInit, OnDestroy {
 
   openTemplateStudio(templateId?: string): void {
     const target = templateId || 'tenant-utility-cut-contest';
+    this.rightsService.trackTelemetry({
+      eventType: 'notice_download',
+      rightId: target,
+      query: target
+    });
     this.router.navigate(['/laws/templates'], { queryParams: { open: target } });
   }
 

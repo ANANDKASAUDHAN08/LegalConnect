@@ -1,12 +1,13 @@
 <div [id]="'spec-card-' + spec.id" role="button" tabindex="0"
   [attr.aria-label]="'View legal statutory dossier for ' + getDisplayName()" (click)="onCardClick($event)"
   (keydown.enter)="onCardClick($event)" (keydown.space)="onCardClick($event)"
-  class="spec-card h-full w-full bg-white dark:bg-[#0c1022] border border-slate-200/90 dark:border-slate-800/80 hover:border-blue-500/50 dark:hover:border-blue-400/40 rounded-xl sm:rounded-2xl shadow-xs transition-all flex flex-col justify-between group cursor-pointer relative overflow-hidden outline-none focus-visible:ring-2 focus-visible:ring-blue-500 focus-visible:ring-offset-2 dark:focus-visible:ring-offset-slate-900"
-  [ngClass]="{'ring-2 ring-blue-500 bg-blue-50/20 dark:bg-blue-950/20 shadow-md': isHighlighted}">
+  class="spec-card h-full w-full bg-white dark:bg-[#0c1022] border border-slate-200/90 dark:border-slate-800/80 rounded-xl sm:rounded-2xl shadow-xs transition-all flex flex-col justify-between group cursor-pointer relative overflow-hidden outline-none focus-visible:ring-2 focus-visible:ring-blue-500 focus-visible:ring-offset-2 dark:focus-visible:ring-offset-slate-900"
+  [ngClass]="[accentStyle.borderHover, isHighlighted ? 'ring-2 ring-blue-500 bg-blue-50/20 dark:bg-blue-950/20 shadow-md' : '']">
 
-  <!-- Subtle Ambient Top Glow on Hover (Linear / Apple style) -->
+  <!-- Subtle Ambient Top Glow on Hover (synced with admin accent color) -->
   <div
-    class="absolute top-0 inset-x-0 h-24 bg-gradient-to-b from-blue-500/[0.04] dark:from-blue-400/[0.06] to-transparent pointer-events-none opacity-0 group-hover:opacity-100 transition-opacity duration-300">
+    class="absolute top-0 inset-x-0 h-24 bg-gradient-to-b to-transparent pointer-events-none opacity-0 group-hover:opacity-100 transition-opacity duration-300"
+    [ngClass]="accentStyle.glow">
   </div>
 
   <!-- Card Content Body (Compact Mobile & Elegant Desktop) -->
@@ -17,8 +18,8 @@
       <div class="flex items-center justify-between gap-1.5 sm:gap-2 h-8.5 sm:h-10 shrink-0">
         <!-- Unified Elegant Icon Squircle -->
         <div
-          class="w-8 h-8 sm:w-10 sm:h-10 rounded-lg sm:rounded-xl bg-slate-100 dark:bg-white/[0.04] border border-slate-200/80 dark:border-white/10 text-blue-600 dark:text-blue-400 flex items-center justify-center shrink-0 shadow-2xs group-hover:bg-blue-500/10 group-hover:border-blue-500/30 group-hover:scale-105 transition-all duration-300"
-          [appTooltip]="'Statutory Domain: ' + spec.category" tooltipPlacement="top">
+          class="w-8 h-8 sm:w-10 sm:h-10 rounded-lg sm:rounded-xl bg-slate-100 dark:bg-white/[0.04] border border-slate-200/80 dark:border-white/10 flex items-center justify-center shrink-0 shadow-2xs group-hover:scale-105 transition-all duration-300"
+          [ngClass]="accentStyle.icon" [appTooltip]="'Statutory Domain: ' + spec.category" tooltipPlacement="top">
           <app-icon [name]="spec.icon" [size]="16" class="sm:w-[19px] sm:h-[19px]"></app-icon>
         </div>
 
@@ -63,11 +64,16 @@
 
       <!-- Grouped Identity Block -->
       <div class="space-y-0.5 sm:space-y-1">
-        <!-- Category Tag + Popular Badge Row (Clean Minimalist Hierarchy) -->
-        <div class="flex items-center gap-1.5 sm:gap-2 h-4.5 sm:h-5 shrink-0">
+        <!-- Category Tag + Featured / Popular Badges Row -->
+        <div class="flex items-center gap-1.5 sm:gap-2 h-4.5 sm:h-5 shrink-0 overflow-hidden">
           <span [appTooltip]="'Governing Legal Category: ' + spec.category" tooltipPlacement="top"
-            class="text-[9px] sm:text-[9.5px] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400 inline-block truncate max-w-[180px] sm:max-w-[210px]">
+            class="text-[9px] sm:text-[9.5px] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400 inline-block truncate max-w-[140px] sm:max-w-[175px]">
             {{ spec.category }}
+          </span>
+          <span *ngIf="spec.isFeatured" [appTooltip]="'Featured legal specialization spotlight'" tooltipPlacement="top"
+            class="px-1.5 py-0.5 text-[7.5px] sm:text-[8px] font-bold rounded-md bg-purple-500/10 text-purple-600 dark:text-purple-400 border border-purple-500/20 inline-flex items-center gap-1 uppercase tracking-wider shrink-0">
+            <app-icon name="sparkles" [size]="8" class="text-purple-500"></app-icon>
+            <span>Featured</span>
           </span>
           <span *ngIf="spec.popular" [appTooltip]="'High citizen consultation & litigation demand'"
             tooltipPlacement="top"
@@ -97,7 +103,7 @@
         <!-- Exp Cell -->
         <div
           class="hud-cell flex flex-col items-center justify-center p-0.5 sm:p-1 rounded-xl md:rounded-[10px] bg-white/70 dark:bg-slate-800/60 h-full text-center overflow-hidden"
-          [appTooltip]="'Average litigation court experience of verified counsel: ' + (spec.avgExperience ? spec.avgExperience + ' yrs' : '10+ yrs')"
+          [appTooltip]="spec.avgExperience ? ('Average litigation court experience of verified counsel: ' + spec.avgExperience + ' yrs') : 'Verified advocate experience pending onboarding'"
           tooltipPlacement="top">
           <span
             class="text-[7.5px] sm:text-[8.5px] uppercase font-bold text-slate-400 dark:text-slate-500 flex items-center gap-0.5">
@@ -106,14 +112,14 @@
           </span>
           <span
             class="font-bold text-[10.5px] sm:text-[11.5px] text-slate-800 dark:text-slate-200 mt-0.5 leading-tight">
-            {{ spec.avgExperience ? spec.avgExperience + 'y' : '10y+' }}
+            {{ spec.avgExperience ? spec.avgExperience + 'y' : '—' }}
           </span>
         </div>
 
         <!-- Rating Cell -->
         <div
           class="hud-cell flex flex-col items-center justify-center p-0.5 sm:p-1 rounded-xl md:rounded-[10px] bg-white/70 dark:bg-slate-800/60 h-full text-center overflow-hidden"
-          [appTooltip]="'Verified client satisfaction rating: ' + (spec.avgRating || 4.8) + ' / 5 stars'"
+          [appTooltip]="spec.avgRating ? ('Verified client satisfaction rating: ' + spec.avgRating + ' / 5 stars') : 'Verified client reviews pending'"
           tooltipPlacement="top">
           <span
             class="text-[7.5px] sm:text-[8.5px] uppercase font-bold text-slate-400 dark:text-slate-500 flex items-center gap-0.5">
@@ -123,14 +129,14 @@
           <span
             class="font-bold text-[10.5px] sm:text-[11.5px] text-slate-800 dark:text-slate-200 mt-0.5 leading-tight flex items-center gap-0.5">
             <app-icon name="star" [size]="8.5" class="text-amber-500"></app-icon>
-            <span>{{ spec.avgRating || 4.8 }}</span>
+            <span>{{ spec.avgRating || '—' }}</span>
           </span>
         </div>
 
         <!-- Consult Fee Cell (Monochromatic Calm - No Gaudy Purple) -->
         <div
           class="hud-cell flex flex-col items-center justify-center p-0.5 sm:p-1 rounded-xl md:rounded-[10px] bg-white/70 dark:bg-slate-800/60 h-full text-center overflow-hidden"
-          [appTooltip]="'Initial legal evaluation session: ' + (spec.feeRange?.median ? '₹' + spec.feeRange?.median : '₹2,500') + ' (typically 30–45 mins). Subsequent litigation fees determined based on matter complexity.'"
+          [appTooltip]="spec.feeRange?.median ? ('Initial legal evaluation session: ₹' + spec.feeRange?.median + ' (typically 30–45 mins). Subsequent litigation fees determined based on matter complexity.') : 'Consultation fee determined per advocate profile'"
           tooltipPlacement="top">
           <span
             class="text-[7.5px] sm:text-[8.5px] uppercase font-bold text-slate-400 dark:text-slate-500 flex items-center gap-0.5 truncate max-w-full">
@@ -139,7 +145,7 @@
           </span>
           <span
             class="font-bold text-[10.5px] sm:text-[11.5px] text-slate-800 dark:text-slate-200 mt-0.5 leading-tight">
-            {{ spec.feeRange?.median ? '₹' + spec.feeRange?.median : '₹2,500' }}
+            {{ spec.feeRange?.median ? '₹' + spec.feeRange?.median : 'On request' }}
           </span>
         </div>
       </div>
