@@ -8,11 +8,31 @@
  * - Provides real lawyer stats: count, avgExperience, avgRating, feeRange, topCities, availableCount.
  */
 
+import { QueryFilter, Types } from 'mongoose';
 import Lawyer from '../models/Lawyer';
-import PracticeAreaModel from '../models/PracticeArea';
+import PracticeAreaModel, { IPracticeArea } from '../models/PracticeArea';
+import BareAct from '../models/BareAct';
+import JudicialDecision, { IJudicialDecision } from '../models/JudicialDecision';
 import { escapeRegex } from '../utils/escapeRegex';
 
 // ── Types ────────────────────────────────────────────────────────────────
+
+export interface ResolvedBareActSummary {
+  name: string;
+  shortName: string | null;
+  year: number | null;
+  sectionCount: number;
+  deepLink: string | null;
+  isResolved: boolean;
+}
+
+interface BareActIndexEntry {
+  actName: string;
+  shortName: string;
+  year: number | null;
+  legacy_short_names: string[];
+  sectionCount: number;
+}
 
 export interface AdvocateStats {
   totalCount: number;
@@ -30,6 +50,22 @@ export interface SpecCountMap {
   [normalisedSpec: string]: AdvocateStats;
 }
 
+export interface HeroSummary {
+  totalAreas: number;
+  totalAdvocates: number;
+  totalCategories: number;
+  totalActsLinked: number;
+}
+
+export type LeanPracticeArea = Omit<IPracticeArea, keyof import('mongoose').Document> & {
+  _id?: Types.ObjectId | string;
+};
+
+interface JudicialDecisionCandidate {
+  connectedActs?: string[];
+  issues?: string[];
+}
+
 // ── TTL Cache ────────────────────────────────────────────────────────────
 
 interface CacheEntry<T> {
@@ -38,7 +74,7 @@ interface CacheEntry<T> {
 }
 
 const CACHE_TTL_MS = 5 * 60 * 1000; // 5 minutes
-const cache = new Map<string, CacheEntry<any>>();
+const cache = new Map<string, CacheEntry<unknown>>();
 
 function getCached<T>(key: string): T | null {
   const entry = cache.get(key);
@@ -226,20 +262,15 @@ export function buildAliasRegex(name: string, aliases: string[]): RegExp {
  * Get the hero summary ribbon data: total areas, total advocates, total categories, total Acts.
  * Cached with the same TTL.
  */
-export async function getHeroSummary(): Promise<{
-  totalAreas: number;
-  totalAdvocates: number;
-  totalCategories: number;
-  totalActsLinked: number;
-}> {
-  const cached = getCached<any>('heroSummary');
+export async function getHeroSummary(): Promise<HeroSummary> {
+  const cached = getCached<HeroSummary>('heroSummary');
   if (cached) return cached;
 
   const [totalAreas, categories, specMap, actsResult] = await Promise.all([
     PracticeAreaModel.countDocuments({ isPublished: { $ne: false } }),
     PracticeAreaModel.distinct('category', { isPublished: { $ne: false } }),
     buildSpecCountMap(),
-    PracticeAreaModel.aggregate([
+    PracticeAreaModel.aggregate<{ acts: string[] }>([
       { $match: { isPublished: { $ne: false } } },
       { $unwind: '$relevantActs' },
       { $group: { _id: null, acts: { $addToSet: '$relevantActs' } } }
@@ -249,12 +280,13 @@ export async function getHeroSummary(): Promise<{
   // Sum all unique advocate counts from the spec map
   let totalAdvocates = 0;
   const counted = new Set<string>();
-  const allAreas = await PracticeAreaModel.find({ isPublished: { $ne: false } }, 'name aliases').lean();
+  const allAreas = await PracticeAreaModel.find({ isPublished: { $ne: false } }, 'name aliases')
+    .lean<Pick<LeanPracticeArea, 'name' | 'aliases'>[]>();
   for (const area of allAreas) {
     const keys = new Set<string>();
-    keys.add((area as any).name.toLowerCase().trim());
-    if (Array.isArray((area as any).aliases)) {
-      (area as any).aliases.forEach((a: string) => keys.add(a.toLowerCase().trim()));
+    keys.add(area.name.toLowerCase().trim());
+    if (Array.isArray(area.aliases)) {
+      area.aliases.forEach((a: string) => keys.add(a.toLowerCase().trim()));
     }
     for (const key of keys) {
       if (!counted.has(key) && specMap[key]) {
@@ -273,4 +305,236 @@ export async function getHeroSummary(): Promise<{
 
   setCached('heroSummary', summary);
   return summary;
+}
+
+/**
+ * Fetches lightweight BareAct metadata with server-computed section counts via aggregation
+ * so full chapter/section subdocuments are never loaded into Node memory.
+ */
+async function getBareActIndex(): Promise<BareActIndexEntry[]> {
+  const cached = getCached<BareActIndexEntry[]>('bareActIndex');
+  if (cached) return cached;
+
+  const docs = await BareAct.aggregate<BareActIndexEntry>([
+    {
+      $project: {
+        _id: 0,
+        actName: 1,
+        shortName: 1,
+        year: 1,
+        legacy_short_names: 1,
+        sectionCount: {
+          $reduce: {
+            input: { $ifNull: ['$chapters', []] },
+            initialValue: 0,
+            in: { $add: ['$$value', { $size: { $ifNull: ['$$this.sections', []] } }] }
+          }
+        }
+      }
+    }
+  ]);
+
+  setCached('bareActIndex', docs);
+  return docs;
+}
+
+/**
+ * Resolves raw statutory act strings into canonical BareAct metadata & deep links
+ * using parenthetical acronyms, exact short names, exact act names, and year-stripped matching.
+ */
+export async function resolveBareActs(actNames: string[]): Promise<ResolvedBareActSummary[]> {
+  if (!Array.isArray(actNames) || actNames.length === 0) return [];
+
+  const acts = await getBareActIndex();
+
+  return actNames.map((rawActName: string) => {
+    const cleanName = String(rawActName || '').trim();
+    const upper = cleanName.toUpperCase();
+    const parenMatch = cleanName.match(/\(([A-Za-z0-9_-]+)\)/);
+    const parenShort = parenMatch ? parenMatch[1].toUpperCase() : null;
+
+    let matched: BareActIndexEntry | undefined;
+
+    if (parenShort) {
+      matched = acts.find(a =>
+        (a.shortName && a.shortName.toUpperCase() === parenShort) ||
+        (a.legacy_short_names || []).some(l => String(l).toUpperCase() === parenShort)
+      );
+    }
+
+    if (!matched && upper) {
+      matched = acts.find(a =>
+        (a.shortName && a.shortName.toUpperCase() === upper) ||
+        (a.legacy_short_names || []).some(l => String(l).toUpperCase() === upper)
+      );
+    }
+
+    if (!matched && upper) {
+      matched = acts.find(a => a.actName && a.actName.toUpperCase() === upper);
+    }
+
+    if (!matched && upper) {
+      const cleanUpper = upper.replace(/\b(18|19|20)\d{2}\b/g, '').replace(/[^A-Z0-9\s]/g, '').trim();
+      if (cleanUpper.length >= 6) {
+        matched = acts.find(a => {
+          const cleanAct = (a.actName || '').toUpperCase().replace(/\b(18|19|20)\d{2}\b/g, '').replace(/[^A-Z0-9\s]/g, '').trim();
+          return cleanAct === cleanUpper || (cleanAct.length >= 8 && cleanAct.includes(cleanUpper));
+        });
+      }
+    }
+
+    const fallbackYearMatch = cleanName.match(/\b(18|19|20)\d{2}\b/);
+    const fallbackYear = fallbackYearMatch ? parseInt(fallbackYearMatch[0], 10) : null;
+
+    return {
+      name: cleanName,
+      shortName: matched ? matched.shortName : (parenShort || null),
+      year: matched ? matched.year : fallbackYear,
+      sectionCount: matched ? (matched.sectionCount || 0) : 0,
+      deepLink: matched ? `/laws/${matched.shortName}` : null,
+      isResolved: !!matched
+    };
+  });
+}
+
+/**
+ * Counts landmark JudicialDecisions matching each area in the provided slice
+ * using a single scoped DB query and discarding short (< 2 char) act tokens.
+ */
+export async function countLandmarksForAreas(
+  areas: Array<{ id: string; name?: string; relevantActs?: string[] }>
+): Promise<Record<string, number>> {
+  const counts: Record<string, number> = {};
+  if (!Array.isArray(areas) || areas.length === 0) return counts;
+
+  const actTokenSet = new Set<string>();
+  const issueKeywordSet = new Set<string>();
+
+  for (const area of areas) {
+    counts[area.id] = 0;
+    const areaNameLower = String(area.name || '').trim().toLowerCase();
+    if (areaNameLower.length >= 3) issueKeywordSet.add(areaNameLower);
+
+    for (const rawAct of area.relevantActs || []) {
+      const cleanAct = String(rawAct || '').trim().toLowerCase();
+      if (cleanAct.length >= 2) actTokenSet.add(cleanAct);
+    }
+  }
+
+  const orClauses: QueryFilter<IJudicialDecision>[] = [];
+  for (const actToken of actTokenSet) {
+    orClauses.push({ connectedActs: { $regex: new RegExp(escapeRegex(actToken), 'i') } });
+  }
+  for (const kw of issueKeywordSet) {
+    orClauses.push({ issues: { $regex: new RegExp(escapeRegex(kw), 'i') } });
+  }
+
+  if (orClauses.length === 0) return counts;
+
+  const candidateDecisions = await JudicialDecision.find(
+    { isLandmark: true, $or: orClauses },
+    'connectedActs issues'
+  ).lean<JudicialDecisionCandidate[]>();
+
+  for (const area of areas) {
+    const areaNameLower = String(area.name || '').trim().toLowerCase();
+    const acts = (area.relevantActs || [])
+      .map(act => String(act || '').trim().toLowerCase())
+      .filter(act => act.length >= 2);
+
+    counts[area.id] = candidateDecisions.filter((j) => {
+      const actsMatch = (j.connectedActs || []).some((ca: string) => {
+        const cleanCa = String(ca || '').trim().toLowerCase();
+        return cleanCa.length >= 2 && acts.some(act => cleanCa.includes(act) || act.includes(cleanCa));
+      });
+      const issueMatch = areaNameLower.length >= 3 &&
+        (j.issues || []).some((iss: string) => String(iss || '').toLowerCase().includes(areaNameLower));
+      return actsMatch || issueMatch;
+    }).length;
+  }
+
+  return counts;
+}
+
+const ALLOWED_PRACTICE_AREA_FIELDS = [
+  'name', 'name_hi', 'icon', 'category', 'description', 'description_hi',
+  'tagline', 'simpleDescription', 'simpleDescription_hi', 'simpleTagline',
+  'accent', 'subfields', 'relevantActs', 'typicalForums', 'aliases',
+  'faqs', 'forumJourney', 'documentsChecklist', 'popular', 'isPublished',
+  'isFeatured', 'sortOrder', 'provenance'
+] as const;
+
+export type AllowedPracticeAreaField = (typeof ALLOWED_PRACTICE_AREA_FIELDS)[number];
+export type SanitizedPracticeAreaInput = Partial<Pick<IPracticeArea, AllowedPracticeAreaField>>;
+
+/**
+ * Picks strictly allowlisted PracticeArea fields to prevent mass-assignment
+ * into internal fields such as _id, id, version, viewCount, or ctaCount.
+ */
+export function pickPracticeAreaFields(
+  raw: Record<string, unknown> | null | undefined
+): SanitizedPracticeAreaInput {
+  if (!raw || typeof raw !== 'object') return {};
+  const sanitized: Record<string, unknown> = {};
+  for (const field of ALLOWED_PRACTICE_AREA_FIELDS) {
+    if (raw[field] !== undefined) {
+      sanitized[field] = raw[field];
+    }
+  }
+  return sanitized as SanitizedPracticeAreaInput;
+}
+
+/** Canonical slug generator kept strictly in sync with admin frontend slugify(). */
+export function slugifyPracticeAreaId(text: string): string {
+  return String(text || '')
+    .toLowerCase()
+    .trim()
+    .replace(/[^a-z0-9]+/g, '-')
+    .replace(/(^-|-$)+/g, '');
+}
+
+/**
+ * Canonical 100-point taxonomy completeness score shared with Admin UI computeHealthScore().
+ */
+export function computeAreaCompletenessScore(
+  area: Partial<IPracticeArea> | Record<string, unknown> | null | undefined
+): number {
+  if (!area || typeof area !== 'object') return 0;
+  const record = area as Record<string, unknown>;
+  const trimLen = (v: unknown) => (typeof v === 'string' ? v.trim().length : 0);
+  const nonEmptyArray = (v: unknown) =>
+    Array.isArray(v) ? v.filter(item => String(item ?? '').trim().length > 0) : [];
+
+  const subfields = nonEmptyArray(record['subfields']);
+  const relevantActs = nonEmptyArray(record['relevantActs']);
+  const typicalForums = nonEmptyArray(record['typicalForums']);
+  const aliases = nonEmptyArray(record['aliases']);
+  const validFaqs = Array.isArray(record['faqs'])
+    ? record['faqs'].filter((f): f is { q?: string; a?: string } => {
+      const entry = typeof f === 'object' && f !== null ? (f as Record<string, unknown>) : null;
+      return Boolean(entry && trimLen(entry['q']) > 0 && trimLen(entry['a']) > 0);
+    })
+    : [];
+  const validJourney = Array.isArray(record['forumJourney'])
+    ? record['forumJourney'].filter((j): j is { stage?: string; forum?: string } => {
+      const entry = typeof j === 'object' && j !== null ? (j as Record<string, unknown>) : null;
+      return Boolean(entry && trimLen(entry['stage']) > 0 && trimLen(entry['forum']) > 0);
+    })
+    : [];
+
+  const earned =
+    (trimLen(record['name']) > 0 ? 5 : 0) +
+    (trimLen(record['name_hi']) > 0 ? 5 : 0) +
+    (trimLen(record['description']) > 20 ? 12 : 0) +
+    (trimLen(record['description_hi']) > 10 ? 8 : 0) +
+    (trimLen(record['simpleDescription']) > 10 ? 10 : 0) +
+    (trimLen(record['simpleTagline']) > 0 ? 5 : 0) +
+    (subfields.length >= 3 ? 10 : (subfields.length > 0 ? 5 : 0)) +
+    (relevantActs.length >= 2 ? 15 : (relevantActs.length === 1 ? 8 : 0)) +
+    (typicalForums.length > 0 ? 5 : 0) +
+    (aliases.length > 0 ? 5 : 0) +
+    (validFaqs.length >= 2 ? 10 : (validFaqs.length === 1 ? 5 : 0)) +
+    (validJourney.length >= 2 ? 10 : (validJourney.length === 1 ? 5 : 0));
+
+  return Math.round(earned);
 }

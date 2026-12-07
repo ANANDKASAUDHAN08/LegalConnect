@@ -41,7 +41,7 @@ export interface INotification extends Document {
   source?: string;
   /** For admin-broadcast bridging: ID from .NET AdminNotification / SystemAnnouncement */
   externalId?: string | null;
-  metadata?: Record<string, any>;
+  metadata?: Record<string, unknown>;
   createdAt: Date;
   updatedAt: Date;
 }
@@ -84,6 +84,8 @@ const NotificationSchema = new Schema<INotification>({
 NotificationSchema.index({ isRead: 1, createdAt: -1 });
 NotificationSchema.index({ type: 1, createdAt: -1 });
 NotificationSchema.index({ recipientUserId: 1, createdAt: -1 });
+NotificationSchema.index({ 'metadata.practiceAreaId': 1 }, { sparse: true });
+NotificationSchema.index({ recipientUserId: 1, 'metadata.practiceAreaId': 1 }, { sparse: true });
 
 // Text index for full-text search across title, summary, details, type
 NotificationSchema.index(

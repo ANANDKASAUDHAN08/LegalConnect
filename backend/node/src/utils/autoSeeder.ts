@@ -1,4 +1,4 @@
-import mongoose from 'mongoose';
+import crypto from 'crypto';
 import path from 'path';
 import fs from 'fs';
 import readline from 'readline';
@@ -8,13 +8,48 @@ import HelpCategory from '../models/HelpCategory';
 import HelpHelpline from '../models/HelpHelpline';
 import LegalResource from '../models/LegalResource';
 import Lawyer from '../models/Lawyer';
+import SeedManifestModel from '../models/SeedManifest';
 import { splitTitle, getParsedContent } from './textParser';
 
-import StatutoryRightModel from '../models/StatutoryRight';
-import EmergencyScenarioModel from '../models/EmergencyScenario';
-import { statutoryRightsCatalog } from '../data/statutoryRightsCatalog';
-import { DEFAULT_SCENARIOS } from '../data/defaultScenarios';
-const RAW_DIR = path.resolve(__dirname, '../data/raw');
+function findSeedFile(relativePath: string): string | null {
+  const possiblePaths = [
+    path.resolve(__dirname, '../data', relativePath),
+    path.resolve(__dirname, '../../src/data', relativePath),
+    path.resolve(process.cwd(), 'src/data', relativePath),
+    path.resolve(process.cwd(), 'dist/data', relativePath),
+    path.resolve(process.cwd(), 'data', relativePath)
+  ];
+  for (const p of possiblePaths) {
+    if (fs.existsSync(p)) return p;
+  }
+  return null;
+}
+
+async function computeFileSha256(filePath: string): Promise<string> {
+  return new Promise((resolve, reject) => {
+    const hash = crypto.createHash('sha256');
+    const stream = fs.createReadStream(filePath);
+    stream.on('data', chunk => hash.update(chunk));
+    stream.on('end', () => resolve(hash.digest('hex')));
+    stream.on('error', reject);
+  });
+}
+
+async function computeActsCorpusHash(centralActsPath: string | null): Promise<string> {
+  const parts: string[] = [];
+  if (centralActsPath) {
+    parts.push(`central:${await computeFileSha256(centralActsPath)}`);
+  }
+  const rawDir = findSeedFile('raw');
+  if (rawDir && fs.existsSync(rawDir)) {
+    const entries = fs.readdirSync(rawDir).filter(f => /\.(json|jsonl|md)$/i.test(f)).sort();
+    for (const rel of entries) {
+      const fullPath = path.join(rawDir, rel);
+      parts.push(`raw:${rel}:${await computeFileSha256(fullPath)}`);
+    }
+  }
+  return crypto.createHash('sha256').update(parts.join('|')).digest('hex');
+}
 
 function cleanText(text: string): string {
   if (!text) return '';
@@ -72,9 +107,9 @@ function parseSection(
 }
 
 async function loadBilingualMap(jsonlFilename: string): Promise<Map<string, string>> {
-  const filePath = path.join(RAW_DIR, jsonlFilename);
+  const filePath = findSeedFile(`raw/${jsonlFilename}`);
   const map = new Map<string, string>();
-  if (!fs.existsSync(filePath)) {
+  if (!filePath) {
     return map;
   }
 
@@ -100,93 +135,151 @@ async function loadBilingualMap(jsonlFilename: string): Promise<Map<string, stri
   return map;
 }
 
+const CORE_RAW_SHORT_NAMES = [
+  'BNS', 'BNSS', 'BSA', 'IPC', 'CrPC', 'IEA', 'NIA',
+  'CPC', 'MVA', 'HMA', 'RTI', 'DVA', 'HSA'
+] as const;
+
 export const seedFullDatabaseIfEmpty = async () => {
+  // Note: Legal knowledge catalogs (StatutoryRight, PracticeArea, EmergencyScenario,
+  // LegalTemplate, DiagnosticCrisis, DiagnosticRule, FAQ, JudicialDecision) are synced
+  // additively in runLegalPlatformMigration() right after this function.
+
+  // --- 1. Help Categories Seeding (Additive by `id`, never skips new items) ---
   try {
-    // --- 1. Help Categories Seeding ---
-    const catCount = await HelpCategory.countDocuments({});
-    if (catCount === 0) {
-      console.log('🌱 Seeding HelpCategory table in MongoDB with Production categories...');
-      await HelpCategory.insertMany([
-        { id: 'Property Dispute', name: 'Property Dispute', icon: 'home', description: 'Land, Rent, Inheritance, Housing', subcategories: ['Tenant Eviction & Rent', 'Land Partition & Boundary', 'RERA & Builder Delays', 'Property Title Search'] },
-        { id: 'Family Law', name: 'Family Law', icon: 'users', description: 'Divorce, Custody, Maintenance', subcategories: ['Mutual & Contested Divorce', 'Child Custody & Guardianship', 'Alimony & Maintenance', 'Domestic Violence Help'] },
-        { id: 'Consumer Complaint', name: 'Consumer Complaint', icon: 'shopping-cart', description: 'Faulty Products, Fraud, Bills', subcategories: ['Defective Product Claims', 'Insurance Claim Rejection', 'Flight & Hotel Refund', 'Medical Negligence'] },
-        { id: 'Labour Issue', name: 'Labour Issue', icon: 'briefcase', description: 'Wages, Harassment, Contracts', subcategories: ['Illegal Termination', 'Unpaid Wages & Bonus', 'POSH Harassment Inquiry', 'PF & Gratuity Claims'] },
-        { id: 'Criminal Matter', name: 'Criminal Matter', icon: 'shield', description: 'Theft, Assault, Police Reports', subcategories: ['Anticipatory & Regular Bail', 'FIR Quashing (482 CrPC)', 'Police Station Assistance', 'Cheating & Fraud (420)'] },
-        { id: 'Business Dispute', name: 'Business Dispute', icon: 'briefcase', description: 'Partnerships, Tax, Contracts', subcategories: ['Contract Breach', 'MSME Delayed Payment', 'Partnership Dispute', 'GST & Corporate Tax'] },
-        { id: 'Cyber Crime', name: 'Cyber Crime', icon: 'shield', description: 'Hacking, Online Scam, Phishing', subcategories: ['UPI & Bank Fraud Helpline', 'Identity Theft & Hacking', 'Cyber Stalking & Harassment', 'Data Privacy Violation'] },
-        { id: 'Other / Not Sure', name: 'Other / Not Sure', icon: 'question', description: 'Chat with our smart AI assistant', subcategories: ['AI Scenario Solver', 'Legal Help Navigator'] }
-      ]).catch((err) => console.error('Category seed error:', err.message));
+    const seedCategories = [
+      { id: 'Property Dispute', name: 'Property Dispute', icon: 'home', description: 'Land, Rent, Inheritance, Housing', subcategories: ['Tenant Eviction & Rent', 'Land Partition & Boundary', 'RERA & Builder Delays', 'Property Title Search'] },
+      { id: 'Family Law', name: 'Family Law', icon: 'users', description: 'Divorce, Custody, Maintenance', subcategories: ['Mutual & Contested Divorce', 'Child Custody & Guardianship', 'Alimony & Maintenance', 'Domestic Violence Help'] },
+      { id: 'Consumer Complaint', name: 'Consumer Complaint', icon: 'shopping-cart', description: 'Faulty Products, Fraud, Bills', subcategories: ['Defective Product Claims', 'Insurance Claim Rejection', 'Flight & Hotel Refund', 'Medical Negligence'] },
+      { id: 'Labour Issue', name: 'Labour Issue', icon: 'briefcase', description: 'Wages, Harassment, Contracts', subcategories: ['Illegal Termination', 'Unpaid Wages & Bonus', 'POSH Harassment Inquiry', 'PF & Gratuity Claims'] },
+      { id: 'Criminal Matter', name: 'Criminal Matter', icon: 'shield', description: 'Theft, Assault, Police Reports', subcategories: ['Anticipatory & Regular Bail', 'FIR Quashing (482 CrPC)', 'Police Station Assistance', 'Cheating & Fraud (420)'] },
+      { id: 'Business Dispute', name: 'Business Dispute', icon: 'briefcase', description: 'Partnerships, Tax, Contracts', subcategories: ['Contract Breach', 'MSME Delayed Payment', 'Partnership Dispute', 'GST & Corporate Tax'] },
+      { id: 'Cyber Crime', name: 'Cyber Crime', icon: 'shield', description: 'Hacking, Online Scam, Phishing', subcategories: ['UPI & Bank Fraud Helpline', 'Identity Theft & Hacking', 'Cyber Stalking & Harassment', 'Data Privacy Violation'] },
+      { id: 'Other / Not Sure', name: 'Other / Not Sure', icon: 'question', description: 'Chat with our smart AI assistant', subcategories: ['AI Scenario Solver', 'Legal Help Navigator'] }
+    ];
+    const existingCatDocs = await HelpCategory.find({}, 'id').lean();
+    const existingCatIds = new Set(existingCatDocs.map(c => String(c.id || '').trim()));
+    const missingCategories = seedCategories.filter(c => !existingCatIds.has(c.id));
+    if (missingCategories.length > 0) {
+      await HelpCategory.bulkWrite(
+        missingCategories.map(cat => ({
+          updateOne: {
+            filter: { id: cat.id },
+            update: { $setOnInsert: cat },
+            upsert: true
+          }
+        })),
+        { ordered: false }
+      );
+      console.log(`🌱 Synchronized HelpCategory: +${missingCategories.length} added.`);
     }
+  } catch (err: any) {
+    console.error('Category seed error:', err?.message || err);
+  }
 
-    // --- 2. Helplines Seeding ---
-    const helpCount = await HelpHelpline.countDocuments({});
-    if (helpCount === 0) {
-      console.log('🌱 Seeding HelpHelpline table in MongoDB...');
-      await HelpHelpline.insertMany([
-        { name: 'National Emergency Response System', number: '112', description: 'All-in-one emergency dispatch for Police, Fire, and Ambulance.', category: 'General' },
-        { name: 'Women Helpline (Domestic Violence / Abuse)', number: '1091', description: '24/7 dedicated helpline for women in distress or danger.', category: 'family' },
-        { name: 'National Legal Services Authority (NALSA)', number: '15100', description: 'Free legal aid guidance and tele-law consultation helpline.', category: 'General' },
-        { name: 'National Cyber Crime Reporting Helpline', number: '1930', description: 'Financial fraud freeze and online harassment reporting line.', category: 'cyber' },
-        { name: 'Childline Emergency Assistance', number: '1098', description: '24/7 free emergency helpline for children in need of care.', category: 'General' }
-      ]).catch(() => { });
+  // --- 2. Helplines Seeding (Additive by normalized phone number) ---
+  try {
+    const seedHelplines = [
+      { name: 'National Emergency Response System', number: '112', description: 'All-in-one emergency dispatch for Police, Fire, and Ambulance.', category: 'General' },
+      { name: 'Women Helpline (Domestic Violence / Abuse)', number: '1091', description: '24/7 dedicated helpline for women in distress or danger.', category: 'family' },
+      { name: 'National Legal Services Authority (NALSA)', number: '15100', description: 'Free legal aid guidance and tele-law consultation helpline.', category: 'General' },
+      { name: 'National Cyber Crime Reporting Helpline', number: '1930', description: 'Financial fraud freeze and online harassment reporting line.', category: 'cyber' },
+      { name: 'Childline Emergency Assistance', number: '1098', description: '24/7 free emergency helpline for children in need of care.', category: 'General' }
+    ];
+    const existingHelplines = await HelpHelpline.find({}, 'number').lean();
+    const existingNumbers = new Set(existingHelplines.map(h => String(h.number || '').trim()));
+    const missingHelplines = seedHelplines.filter(h => !existingNumbers.has(h.number));
+    if (missingHelplines.length > 0) {
+      await HelpHelpline.insertMany(missingHelplines, { ordered: false });
+      console.log(`🌱 Synchronized HelpHelpline: +${missingHelplines.length} added.`);
     }
+  } catch (err: any) {
+    console.error('Helpline seed error:', err?.message || err);
+  }
 
-    // --- 2b. Statutory Citizen Rights Seeding ---
-    const rightsCount = await StatutoryRightModel.countDocuments({});
-    if (rightsCount === 0) {
-      console.log('🌱 Seeding StatutoryRight collection in MongoDB with authoritative catalog (25 rights)...');
-      await StatutoryRightModel.insertMany(statutoryRightsCatalog).catch(err => {
-        console.error('Statutory rights seed error:', err.message);
-      });
-      console.log(`✅ Seeded ${statutoryRightsCatalog.length} statutory rights into MongoDB.`);
-    }
-
-    function findSeedFile(fileName: string): string | null {
-      const possiblePaths = [
-        path.resolve(__dirname, '../data', fileName),
-        path.resolve(__dirname, '../../src/data', fileName),
-        path.resolve(process.cwd(), 'src/data', fileName),
-        path.resolve(process.cwd(), 'dist/data', fileName),
-        path.resolve(process.cwd(), 'data', fileName),
-      ];
-      for (const p of possiblePaths) {
-        if (fs.existsSync(p)) return p;
-      }
-      return null;
-    }
-
-    // --- 3. Legal Resources Seeding (from src/data/resources.seed.json) ---
-    const resCount = await LegalResource.countDocuments({});
+  // --- 3. Legal Resources Seeding (Additive by normalized name + city) ---
+  try {
     const resourcesPath = findSeedFile('resources.seed.json');
-    if (resCount === 0 && resourcesPath) {
-      console.log(`🌱 Seeding LegalResource table from ${resourcesPath}...`);
+    if (resourcesPath) {
       const seedResources = JSON.parse(fs.readFileSync(resourcesPath, 'utf-8'));
-      const approvedResources = seedResources.map((r: any) => ({
-        ...r,
-        status: r.status || 'approved'
-      }));
-      await LegalResource.insertMany(approvedResources).catch((err) => console.error('Resource seed error:', err.message));
+      const existingResources = await LegalResource.find({}, 'name city').lean();
+      const existingResKeys = new Set(
+        existingResources.map(r => `${String(r.name || '').trim().toLowerCase()}||${String(r.city || '').trim().toLowerCase()}`)
+      );
+      const missingResources = seedResources
+        .filter((r: any) => {
+          const key = `${String(r.name || '').trim().toLowerCase()}||${String(r.city || '').trim().toLowerCase()}`;
+          return Boolean(r.name) && !existingResKeys.has(key);
+        })
+        .map((r: any) => ({
+          ...r,
+          status: r.status || 'approved'
+        }));
+      if (missingResources.length > 0) {
+        await LegalResource.insertMany(missingResources, { ordered: false });
+        console.log(`🌱 Synchronized LegalResource: +${missingResources.length} added.`);
+      }
     }
+  } catch (err: any) {
+    console.error('Resource seed error:', err?.message || err);
+  }
 
-    // --- 4. Lawyers Seeding (from src/data/lawyers.seed.json) ---
-    const lawyerCount = await Lawyer.countDocuments({});
+  // --- 4. Lawyers Seeding (Additive by normalized email or name + city) ---
+  try {
     const lawyersPath = findSeedFile('lawyers.seed.json');
-    if (lawyerCount === 0 && lawyersPath) {
-      console.log(`🌱 Seeding Lawyer table from ${lawyersPath}...`);
+    if (lawyersPath) {
       const seedLawyers = JSON.parse(fs.readFileSync(lawyersPath, 'utf-8'));
-      await Lawyer.insertMany(seedLawyers).catch((err) => console.error('Lawyer seed error:', err.message));
+      const existingLawyers = await Lawyer.find({}, 'email name city').lean();
+      const existingEmails = new Set(
+        existingLawyers.map(l => String(l.email || '').trim().toLowerCase()).filter(Boolean)
+      );
+      const existingNameCities = new Set(
+        existingLawyers.map(l => `${String(l.name || '').trim().toLowerCase()}||${String(l.city || '').trim().toLowerCase()}`)
+      );
+      const missingLawyers = seedLawyers.filter((l: any) => {
+        const email = String(l.email || '').trim().toLowerCase();
+        const nameCity = `${String(l.name || '').trim().toLowerCase()}||${String(l.city || '').trim().toLowerCase()}`;
+        return Boolean(l.name) && !(email && existingEmails.has(email)) && !existingNameCities.has(nameCity);
+      });
+      if (missingLawyers.length > 0) {
+        await Lawyer.insertMany(missingLawyers, { ordered: false });
+        console.log(`🌱 Synchronized Lawyer catalog: +${missingLawyers.length} added.`);
+      }
     }
+  } catch (err: any) {
+    console.error('Lawyer seed error:', err?.message || err);
+  }
 
-    // --- 5. Bare Acts Seeding ---
-    const actsCount = await BareAct.countDocuments({});
-    const sectionsCount = await SectionModel.countDocuments({});
-    if (actsCount >= 15 && sectionsCount > 1000) {
-      console.log(`ℹ️ Database already has ${actsCount} acts, ${resCount || 'seeded'} resources & ${sectionsCount} sections.`);
+  // --- 5. Bare Acts & Central Acts Seeding (Hash-aware so new acts trigger automatic sync) ---
+  try {
+    const [existingActDocs, sectionsCount, manifest] = await Promise.all([
+      BareAct.find({}, 'shortName').lean(),
+      SectionModel.countDocuments({}),
+      SeedManifestModel.findOne({ key: 'autoSeeder:bareActs' }).lean()
+    ]);
+
+    const existingActCodes = new Set(
+      existingActDocs.map(a => String(a.shortName || '').trim().toUpperCase()).filter(Boolean)
+    );
+    const missingCoreActs = CORE_RAW_SHORT_NAMES.filter(code => !existingActCodes.has(code.toUpperCase()));
+    const centralActsPath = findSeedFile('central_acts.seed.json');
+    const corpusHash = await computeActsCorpusHash(centralActsPath);
+
+    const needsActSync =
+      existingActCodes.size === 0 ||
+      sectionsCount <= 1000 ||
+      missingCoreActs.length > 0 ||
+      !manifest ||
+      manifest.contentHash !== corpusHash;
+
+    if (!needsActSync) {
+      console.log(`ℹ️ BareActs verified (${existingActCodes.size} acts, ${sectionsCount} sections, hash matches manifest).`);
       return;
     }
 
-    console.log('🚀 Start auto-seeding full database (15 Acts)...');
+    console.log('🚀 Synchronizing Bare Acts & Central Acts corpus...');
     const startTime = Date.now();
+    const skipAlreadyPresentActs = existingActCodes.size > 0 && sectionsCount > 1000;
 
     const actsToInsert: any[] = [];
     const sectionsToInsert: any[] = [];
@@ -198,12 +291,12 @@ export const seedFullDatabaseIfEmpty = async () => {
       { enFile: 'bsa_en.json', hiFile: 'bsa_bilingual.jsonl', shortName: 'BSA', actName: 'Bharatiya Sakshya Adhiniyam', year: 2023, description: 'The rules of evidence for Indian courts, replacing the Indian Evidence Act.' }
     ];
 
-    // Load bilingual maps concurrently
-    const maps = await Promise.all(newActs.map(na => loadBilingualMap(na.hiFile)));
+    const pendingNewActs = newActs.filter(na => !skipAlreadyPresentActs || !existingActCodes.has(na.shortName.toUpperCase()));
+    const maps = await Promise.all(pendingNewActs.map(na => loadBilingualMap(na.hiFile)));
 
-    newActs.forEach((na, index) => {
-      const enPath = path.join(RAW_DIR, na.enFile);
-      if (!fs.existsSync(enPath)) return;
+    pendingNewActs.forEach((na, index) => {
+      const enPath = findSeedFile(`raw/${na.enFile}`);
+      if (!enPath) return;
 
       const enData = JSON.parse(fs.readFileSync(enPath, 'utf-8'));
       const hiMap = maps[index];
@@ -290,8 +383,10 @@ export const seedFullDatabaseIfEmpty = async () => {
     });
 
     // --- 2. Constitution of India ---
-    const constPath = path.join(RAW_DIR, 'constitution_en.json');
-    if (fs.existsSync(constPath)) {
+    const constPath = !skipAlreadyPresentActs || !existingActCodes.has('CONSTITUTION')
+      ? findSeedFile('raw/constitution_en.json')
+      : null;
+    if (constPath) {
       const constData = JSON.parse(fs.readFileSync(constPath, 'utf-8'));
       const articles = constData.articles || [];
       const chaptersMap = new Map<string, { title: string; sections: ISection[] }>();
@@ -343,8 +438,9 @@ export const seedFullDatabaseIfEmpty = async () => {
     ];
 
     oldActs.forEach(oa => {
-      const filePath = path.join(RAW_DIR, oa.fileName);
-      if (!fs.existsSync(filePath)) return;
+      if (skipAlreadyPresentActs && existingActCodes.has(oa.shortName.toUpperCase())) return;
+      const filePath = findSeedFile(`raw/${oa.fileName}`);
+      if (!filePath) return;
 
       const rawData = JSON.parse(fs.readFileSync(filePath, 'utf-8'));
       const chaptersMap = new Map<string, { title: string; sections: ISection[] }>();
@@ -397,8 +493,9 @@ export const seedFullDatabaseIfEmpty = async () => {
     ];
 
     flatActs.forEach(fa => {
-      const filePath = path.join(RAW_DIR, fa.fileName);
-      if (!fs.existsSync(filePath)) return;
+      if (skipAlreadyPresentActs && existingActCodes.has(fa.shortName.toUpperCase())) return;
+      const filePath = findSeedFile(`raw/${fa.fileName}`);
+      if (!filePath) return;
 
       const rawData = JSON.parse(fs.readFileSync(filePath, 'utf-8'));
       const sections: ISection[] = [];
@@ -441,8 +538,9 @@ export const seedFullDatabaseIfEmpty = async () => {
     ];
 
     structuredActs.forEach(sa => {
-      const filePath = path.join(RAW_DIR, sa.fileName);
-      if (!fs.existsSync(filePath)) return;
+      if (skipAlreadyPresentActs && existingActCodes.has(sa.shortName.toUpperCase())) return;
+      const filePath = findSeedFile(`raw/${sa.fileName}`);
+      if (!filePath) return;
 
       const rawData = JSON.parse(fs.readFileSync(filePath, 'utf-8'));
       const chaptersMap = new Map<string, { title: string; sections: ISection[] }>();
@@ -488,7 +586,6 @@ export const seedFullDatabaseIfEmpty = async () => {
     });
 
     // --- 6. Annotated Central Acts Library ---
-    const centralActsPath = findSeedFile('central_acts.seed.json');
     if (centralActsPath) {
       console.log(`📖 Processing Central Acts Library from ${centralActsPath}...`);
       const centralActs = JSON.parse(fs.readFileSync(centralActsPath, 'utf-8'));
@@ -499,8 +596,11 @@ export const seedFullDatabaseIfEmpty = async () => {
         act.actName = norm.actName;
         act.shortName = norm.shortName;
 
-        // Skip acts we already seeded (Constitution, BNS, etc. to avoid duplicates)
-        if (actsToInsert.some(a => a.shortName.toUpperCase() === act.shortName.toUpperCase())) {
+        // Skip acts already present in DB or already queued from raw files
+        if (
+          (skipAlreadyPresentActs && existingActCodes.has(act.shortName.toUpperCase())) ||
+          actsToInsert.some(a => a.shortName.toUpperCase() === act.shortName.toUpperCase())
+        ) {
           continue;
         }
 
@@ -538,65 +638,34 @@ export const seedFullDatabaseIfEmpty = async () => {
       act.hierarchical_id = hierarchical_id;
       act.act_code = norm.shortName;
 
-      await BareAct.updateOne({ shortName: act.shortName }, { $set: act }, { upsert: true }).catch(() => { });
+      await BareAct.updateOne({ shortName: act.shortName }, { $setOnInsert: act }, { upsert: true }).catch(() => { });
     }
 
     if (sectionsToInsert.length > 0) {
       const ops = sectionsToInsert.map(sec => ({
         updateOne: {
           filter: { actShortName: sec.actShortName, section_number: sec.section_number },
-          update: { $set: sec },
+          update: { $setOnInsert: sec },
           upsert: true
         }
       }));
-      await SectionModel.bulkWrite(ops).catch(() => { });
+      await SectionModel.bulkWrite(ops, { ordered: false }).catch(() => { });
     }
 
-    // Synchronize statutory citizen rights catalog in MongoDB
-    try {
-      const rightsOps = statutoryRightsCatalog.map(right => ({
-        updateOne: {
-          filter: { id: right.id },
-          update: { $set: right },
-          upsert: true
+    await SeedManifestModel.updateOne(
+      { key: 'autoSeeder:bareActs' },
+      {
+        $set: {
+          contentHash: corpusHash,
+          itemCount: existingActCodes.size + actsToInsert.length,
+          lastSyncedAt: new Date()
         }
-      }));
-      if (rightsOps.length > 0) {
-        await StatutoryRightModel.bulkWrite(rightsOps as any);
-        console.log(`✅ Synchronized ${rightsOps.length} statutory citizen rights in database.`);
-      }
-    } catch (rErr: any) {
-      console.warn('⚠️ Could not sync statutory rights to DB:', rErr?.message);
-    }
-
-    // Synchronize default emergency scenarios in MongoDB
-    try {
-      const scenarioOps = DEFAULT_SCENARIOS.map(sc => ({
-        updateOne: {
-          filter: { tag: sc.tag },
-          update: {
-            $set: {
-              ...sc,
-              filterKeywords: sc.filterKeywords || [],
-              isActive: true
-            }
-          },
-          upsert: true
-        }
-      }));
-      await EmergencyScenarioModel.bulkWrite(scenarioOps as any);
-      // Clean up legacy/obsolete tags
-      await EmergencyScenarioModel.updateOne(
-        { tag: 'ecommerce-refund' },
-        { $set: { isActive: false } }
-      ).catch(() => {});
-      console.log(`✅ Synchronized ${DEFAULT_SCENARIOS.length} emergency scenarios in database.`);
-    } catch (sErr: any) {
-      console.warn('⚠️ Could not sync emergency scenarios to DB:', sErr?.message);
-    }
+      },
+      { upsert: true }
+    );
 
     const duration = ((Date.now() - startTime) / 1000).toFixed(2);
-    console.log(`✅ Auto-seeding check complete! Synchronized ${actsToInsert.length} Acts & ${sectionsToInsert.length} Sections in ${duration}s.`);
+    console.log(`✅ BareActs check complete! Added ${actsToInsert.length} new Acts & ${sectionsToInsert.length} Sections in ${duration}s.`);
   } catch (error: any) {
     console.error('❌ Auto-seeding check failed:', error.message);
   }

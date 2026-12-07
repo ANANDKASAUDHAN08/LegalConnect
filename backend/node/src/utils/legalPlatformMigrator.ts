@@ -1,4 +1,5 @@
 import crypto from 'crypto';
+import mongoose from 'mongoose';
 import StatutoryRightModel from '../models/StatutoryRight';
 import EmergencyScenarioModel from '../models/EmergencyScenario';
 import DiagnosticCrisisModel from '../models/DiagnosticCrisis';
@@ -8,6 +9,7 @@ import FaqModel from '../models/Faq';
 import JudicialDecisionModel from '../models/JudicialDecision';
 import LegalTemplateModel from '../models/LegalTemplate';
 import IngestionLogModel from '../models/IngestionLog';
+import { invalidatePracticeAreaCache } from '../services/practiceAreaService';
 
 import { statutoryRightsCatalog } from '../data/statutoryRightsCatalog';
 import { DEFAULT_SCENARIOS } from '../data/defaultScenarios';
@@ -20,7 +22,7 @@ function hashString(val: string): string {
   return crypto.createHash('sha256').update(val).digest('hex');
 }
 
-export async function runLegalPlatformMigration(force: boolean = false): Promise<{
+export interface MigrationResult {
   success: boolean;
   rightsCount: number;
   crisesCount: number;
@@ -31,111 +33,188 @@ export async function runLegalPlatformMigration(force: boolean = false): Promise
   faqsCount: number;
   judicialCount: number;
   logsCount: number;
-}> {
-  // Idempotency guard: If database already contains statutory rights and force is false, skip migration
-  const existingRights = await StatutoryRightModel.countDocuments({});
-  if (!force && existingRights > 0) {
-    console.log(`⚡ Legal platform data verified (${existingRights} statutory rights present). Boot migration skipped.`);
-    return {
-      success: true,
-      rightsCount: existingRights,
-      crisesCount: 0,
-      rulesCount: 0,
-      scenariosCount: 0,
-      templatesCount: 0,
-      practiceAreasCount: 0,
-      faqsCount: 0,
-      judicialCount: 0,
-      logsCount: 0
-    };
-  }
+  insertedCount?: number;
+}
 
-  console.log('🔄 Starting LegalConnect Full Platform Data Migration & Ingestion Pipeline...');
-  const startTime = Date.now();
+interface CatalogSyncResult {
+  totalAfter: number;
+  inserted: number;
+  updated: number;
+  failed: boolean;
+}
 
-  // 1. Statutory Rights Migration
-  let rightsCount = 0;
-  for (const item of statutoryRightsCatalog) {
-    const rawContent = `${item.title}:${item.summary}:${item.statutoryBasis.actName}:${item.statutoryBasis.sections.join(',')}`;
-    const provenance = {
-      sourceAuthority: item.statutoryBasis.actName.includes('Constitution')
-        ? 'Constitution of India (Constituent Assembly / Legislative Dept)'
-        : 'Legislative Department, Ministry of Law and Justice, Government of India',
-      sourceUrl: item.statutoryBasis.actUrl || 'https://www.indiacode.nic.in',
-      jurisdiction: 'Union of India',
-      documentType: 'Citizen Safeguard',
-      publicationDate: '2024-07-01',
-      commencementDate: '2024-07-01',
-      retrievedAt: new Date(),
-      lastVerifiedAt: new Date(item.verifiedDate || '2026-08-15'),
-      contentVersion: 1,
-      sourceHash: hashString(rawContent),
-      extractionMethod: 'curated_statute' as const,
-      reviewStatus: 'verified' as const,
-      reviewedBy: item.verifiedBy || 'LegalConnect Statutory Review Directorate',
-      license: 'Government Open Data License (GODL-India)'
-    };
+/**
+ * Synchronizes a seeded catalog collection additively and idempotently.
+ * - On normal boot (force = false), never skips one collection because another already has rows,
+ *   and only inserts seed items whose key does not yet exist in MongoDB ($setOnInsert), so existing
+ *   admin edits and any newly added future seed entries coexist safely.
+ * - Wraps each collection in its own error boundary so one transient failure never blocks others.
+ */
+async function syncCatalogCollection<T>(opts: {
+  label: string;
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  model: mongoose.Model<any>;
+  keyField: string;
+  items: T[];
+  getKey: (item: T) => string;
+  buildDocument: (item: T, index: number) => Record<string, unknown>;
+  forceOverwrite: boolean;
+  preserveExistingOnForce?: boolean;
+  onSynced?: (result: CatalogSyncResult) => void;
+}): Promise<CatalogSyncResult> {
+  try {
+    const existingRows = await opts.model
+      .find({}, { [opts.keyField]: 1, _id: 0 })
+      .lean<Array<Record<string, unknown>>>();
 
-    await StatutoryRightModel.updateOne(
-      { id: item.id },
-      {
-        $set: {
-          ...item,
-          version: 1,
-          provenance
-        }
-      },
-      { upsert: true }
+    const existingKeys = new Set(
+      existingRows
+        .map(row => String(row[opts.keyField] ?? '').trim())
+        .filter(Boolean)
     );
-    rightsCount++;
+
+    const useSetOverwrite = opts.forceOverwrite && !opts.preserveExistingOnForce;
+    const ops: mongoose.AnyBulkWriteOperation<Record<string, unknown>>[] = [];
+
+    for (let i = 0; i < opts.items.length; i++) {
+      const item = opts.items[i];
+      const key = String(opts.getKey(item) || '').trim();
+      if (!key) continue;
+
+      if (!useSetOverwrite && existingKeys.has(key)) {
+        continue;
+      }
+
+      const doc = opts.buildDocument(item, i);
+      ops.push({
+        updateOne: {
+          filter: { [opts.keyField]: key },
+          update: useSetOverwrite ? { $set: doc } : { $setOnInsert: doc },
+          upsert: true
+        }
+      });
+    }
+
+    let inserted = 0;
+    let updated = 0;
+
+    if (ops.length > 0) {
+      await opts.model.bulkWrite(ops, { ordered: false });
+      for (const item of opts.items) {
+        const key = String(opts.getKey(item) || '').trim();
+        if (!key) continue;
+        if (existingKeys.has(key)) {
+          if (useSetOverwrite) updated++;
+        } else {
+          inserted++;
+          existingKeys.add(key);
+        }
+      }
+      console.log(
+        `✅ Synchronized ${opts.label}: +${inserted} inserted, ${updated} updated (${existingKeys.size} total).`
+      );
+    }
+
+    const result: CatalogSyncResult = {
+      totalAfter: existingKeys.size,
+      inserted,
+      updated,
+      failed: false
+    };
+    if ((inserted > 0 || updated > 0) && opts.onSynced) {
+      opts.onSynced(result);
+    }
+    return result;
+  } catch (err) {
+    const message = err instanceof Error ? err.message : String(err);
+    console.error(`❌ Boot migration step [${opts.label}] failed (other collections continue):`, message);
+    return { totalAfter: 0, inserted: 0, updated: 0, failed: true };
   }
+}
+
+export async function runLegalPlatformMigration(force: boolean = false): Promise<MigrationResult> {
+  const startTime = Date.now();
+  if (force) {
+    console.log('🔄 Running forced LegalConnect Full Platform Data Migration...');
+  }
+
+  // 1. Statutory Rights Migration (additive on boot; preserves admin edits)
+  const rightsResult = await syncCatalogCollection({
+    label: 'StatutoryRights',
+    model: StatutoryRightModel,
+    keyField: 'id',
+    items: statutoryRightsCatalog,
+    getKey: item => item.id,
+    forceOverwrite: force,
+    buildDocument: item => {
+      const rawContent = `${item.title}:${item.summary}:${item.statutoryBasis.actName}:${item.statutoryBasis.sections.join(',')}`;
+      return {
+        ...item,
+        version: 1,
+        provenance: {
+          sourceAuthority: item.statutoryBasis.actName.includes('Constitution')
+            ? 'Constitution of India (Constituent Assembly / Legislative Dept)'
+            : 'Legislative Department, Ministry of Law and Justice, Government of India',
+          sourceUrl: item.statutoryBasis.actUrl || 'https://www.indiacode.nic.in',
+          jurisdiction: 'Union of India',
+          documentType: 'Citizen Safeguard',
+          publicationDate: '2024-07-01',
+          commencementDate: '2024-07-01',
+          retrievedAt: new Date(),
+          lastVerifiedAt: new Date(item.verifiedDate || '2026-08-15'),
+          contentVersion: 1,
+          sourceHash: hashString(rawContent),
+          extractionMethod: 'curated_statute' as const,
+          reviewStatus: 'verified' as const,
+          reviewedBy: item.verifiedBy || 'LegalConnect Statutory Review Directorate',
+          license: 'Government Open Data License (GODL-India)'
+        }
+      };
+    }
+  });
 
   // 2. Diagnostic Crises Migration
-  let crisesCount = 0;
-  for (const c of DEFAULT_DIAGNOSTIC_CRISES) {
-    const provenance = {
-      sourceAuthority: 'Ministry of Law & Justice / Supreme Court Directives',
-      sourceUrl: 'https://legislative.gov.in',
-      jurisdiction: 'Union of India',
-      documentType: 'Diagnostic Crisis Checklist',
-      retrievedAt: new Date(),
-      lastVerifiedAt: new Date('2026-08-15'),
-      contentVersion: 1,
-      sourceHash: hashString(`${c.id}:${c.title}:${c.summary}`),
-      extractionMethod: 'curated_statute' as const,
-      reviewStatus: 'verified' as const,
-      reviewedBy: 'LegalConnect Legal Information Architect',
-      license: 'Government Open Data License (GODL-India)'
-    };
-
-    await DiagnosticCrisisModel.updateOne(
-      { crisisId: c.id },
-      {
-        $set: {
-          crisisId: c.id,
-          title: c.title,
-          title_hi: c.title_hi,
-          icon: c.icon,
-          color: c.color,
-          summary: c.summary,
-          summary_hi: c.summary_hi,
-          sortOrder: crisesCount + 1,
-          isActive: true,
-          questions: c.questions.map((q, idx) => ({
-            id: q.id,
-            question: q.question,
-            question_hi: q.question_hi,
-            hint: q.hint,
-            hint_hi: q.hint_hi,
-            sortOrder: idx + 1
-          })),
-          provenance
-        }
-      },
-      { upsert: true }
-    );
-    crisesCount++;
-  }
+  const crisesResult = await syncCatalogCollection({
+    label: 'DiagnosticCrises',
+    model: DiagnosticCrisisModel,
+    keyField: 'crisisId',
+    items: DEFAULT_DIAGNOSTIC_CRISES,
+    getKey: c => c.id,
+    forceOverwrite: force,
+    buildDocument: (c, idx) => ({
+      crisisId: c.id,
+      title: c.title,
+      title_hi: c.title_hi,
+      icon: c.icon,
+      color: c.color,
+      summary: c.summary,
+      summary_hi: c.summary_hi,
+      sortOrder: idx + 1,
+      isActive: true,
+      questions: c.questions.map((q, qIdx) => ({
+        id: q.id,
+        question: q.question,
+        question_hi: q.question_hi,
+        hint: q.hint,
+        hint_hi: q.hint_hi,
+        sortOrder: qIdx + 1
+      })),
+      provenance: {
+        sourceAuthority: 'Ministry of Law & Justice / Supreme Court Directives',
+        sourceUrl: 'https://legislative.gov.in',
+        jurisdiction: 'Union of India',
+        documentType: 'Diagnostic Crisis Checklist',
+        retrievedAt: new Date(),
+        lastVerifiedAt: new Date('2026-08-15'),
+        contentVersion: 1,
+        sourceHash: hashString(`${c.id}:${c.title}:${c.summary}`),
+        extractionMethod: 'curated_statute' as const,
+        reviewStatus: 'verified' as const,
+        reviewedBy: 'LegalConnect Legal Information Architect',
+        license: 'Government Open Data License (GODL-India)'
+      }
+    })
+  });
 
   // 3. Diagnostic Rules Migration (Deterministic Rule Engine Definitions)
   const diagnosticRulesData = [
@@ -370,189 +449,176 @@ export async function runLegalPlatformMigration(force: boolean = false): Promise
     }
   ];
 
-  let rulesCount = 0;
-  for (const r of diagnosticRulesData) {
-    const provenance = {
-      sourceAuthority: 'Ministry of Law and Justice / Supreme Court Jurisprudence',
-      sourceUrl: 'https://legislative.gov.in',
-      jurisdiction: 'Union of India',
-      documentType: 'Diagnostic Rule Definition',
-      retrievedAt: new Date(),
-      lastVerifiedAt: new Date('2026-08-15'),
-      contentVersion: r.version,
-      sourceHash: hashString(`${r.ruleId}:${r.statutoryBasis}`),
-      extractionMethod: 'curated_statute' as const,
-      reviewStatus: 'verified' as const,
-      reviewedBy: 'LegalConnect Legal Information Architect',
-      license: 'Government Open Data License (GODL-India)'
-    };
-
-    await DiagnosticRuleModel.updateOne(
-      { ruleId: r.ruleId },
-      { $set: { ...r, provenance } },
-      { upsert: true }
-    );
-    rulesCount++;
-  }
+  const rulesResult = await syncCatalogCollection({
+    label: 'DiagnosticRules',
+    model: DiagnosticRuleModel,
+    keyField: 'ruleId',
+    items: diagnosticRulesData,
+    getKey: r => r.ruleId,
+    forceOverwrite: force,
+    buildDocument: r => ({
+      ...r,
+      provenance: {
+        sourceAuthority: 'Ministry of Law and Justice / Supreme Court Jurisprudence',
+        sourceUrl: 'https://legislative.gov.in',
+        jurisdiction: 'Union of India',
+        documentType: 'Diagnostic Rule Definition',
+        retrievedAt: new Date(),
+        lastVerifiedAt: new Date('2026-08-15'),
+        contentVersion: r.version,
+        sourceHash: hashString(`${r.ruleId}:${r.statutoryBasis}`),
+        extractionMethod: 'curated_statute' as const,
+        reviewStatus: 'verified' as const,
+        reviewedBy: 'LegalConnect Legal Information Architect',
+        license: 'Government Open Data License (GODL-India)'
+      }
+    })
+  });
 
   // 4. Emergency Scenarios Migration
-  let scenariosCount = 0;
-  for (const sc of DEFAULT_SCENARIOS) {
-    const provenance = {
-      sourceAuthority: 'LegalConnect Citizen Legal Framework Directorate',
-      sourceUrl: 'https://www.indiacode.nic.in',
-      jurisdiction: 'Union of India',
-      documentType: 'Emergency Scenario Definition',
-      retrievedAt: new Date(),
-      lastVerifiedAt: new Date('2026-08-15'),
-      contentVersion: 1,
-      sourceHash: hashString(`${sc.tag}:${sc.label}:${sc.description}`),
-      extractionMethod: 'curated_statute' as const,
-      reviewStatus: 'verified' as const,
-      reviewedBy: 'LegalConnect Legal Information Architect',
-      license: 'Government Open Data License (GODL-India)'
-    };
+  const scenariosResult = await syncCatalogCollection({
+    label: 'EmergencyScenarios',
+    model: EmergencyScenarioModel,
+    keyField: 'tag',
+    items: DEFAULT_SCENARIOS,
+    getKey: sc => sc.tag,
+    forceOverwrite: force,
+    buildDocument: (sc, idx) => ({
+      tag: sc.tag,
+      label: sc.label,
+      label_hi: sc.label_hi || '',
+      icon: sc.icon,
+      color: sc.color,
+      description: sc.description,
+      description_hi: sc.description_hi || '',
+      subtext: sc.subtext || '',
+      subtext_hi: sc.subtext_hi || '',
+      badge: sc.badge || '',
+      filterKeywords: sc.filterKeywords || [],
+      sortOrder: sc.sortOrder || idx + 1,
+      isActive: true,
+      provenance: {
+        sourceAuthority: 'LegalConnect Citizen Legal Framework Directorate',
+        sourceUrl: 'https://www.indiacode.nic.in',
+        jurisdiction: 'Union of India',
+        documentType: 'Emergency Scenario Definition',
+        retrievedAt: new Date(),
+        lastVerifiedAt: new Date('2026-08-15'),
+        contentVersion: 1,
+        sourceHash: hashString(`${sc.tag}:${sc.label}:${sc.description}`),
+        extractionMethod: 'curated_statute' as const,
+        reviewStatus: 'verified' as const,
+        reviewedBy: 'LegalConnect Legal Information Architect',
+        license: 'Government Open Data License (GODL-India)'
+      }
+    })
+  });
 
-    await EmergencyScenarioModel.updateOne(
-      { tag: sc.tag },
-      {
-        $set: {
-          tag: sc.tag,
-          label: sc.label,
-          label_hi: sc.label_hi || '',
-          icon: sc.icon,
-          color: sc.color,
-          description: sc.description,
-          description_hi: sc.description_hi || '',
-          subtext: sc.subtext || '',
-          subtext_hi: sc.subtext_hi || '',
-          badge: sc.badge || '',
-          filterKeywords: sc.filterKeywords || [],
-          sortOrder: sc.sortOrder || scenariosCount + 1,
-          isActive: true,
-          provenance
-        }
-      },
-      { upsert: true }
-    );
-    scenariosCount++;
-  }
-
-  // Deactivate legacy or redundant emergency scenario tags
+  // Deactivate legacy/redundant scenario tag only if still active
   await EmergencyScenarioModel.updateOne(
-    { tag: 'ecommerce-refund' },
+    { tag: 'ecommerce-refund', isActive: true },
     { $set: { isActive: false } }
-  ).catch(() => {});
+  ).catch(() => { });
 
   // 5. Statutory Legal Templates Migration
-  let templatesCount = 0;
-  for (const t of defaultLegalTemplates) {
-    const provenance = {
-      sourceAuthority: `${t.actRef} Statutory Drafting Standards`,
-      sourceUrl: 'https://www.indiacode.nic.in',
-      jurisdiction: 'Union of India',
-      documentType: 'Statutory Document Template',
-      retrievedAt: new Date(),
-      lastVerifiedAt: new Date('2026-08-15'),
-      contentVersion: 1,
-      sourceHash: hashString(`${t.templateId}:${t.body}`),
-      extractionMethod: 'curated_statute' as const,
-      reviewStatus: 'verified' as const,
-      reviewedBy: 'LegalConnect Legal Information Architect',
-      license: 'Government Open Data License (GODL-India)'
-    };
+  const templatesResult = await syncCatalogCollection({
+    label: 'LegalTemplates',
+    model: LegalTemplateModel,
+    keyField: 'templateId',
+    items: defaultLegalTemplates,
+    getKey: t => t.templateId,
+    forceOverwrite: force,
+    buildDocument: t => ({
+      templateId: t.templateId,
+      title: t.title,
+      actRef: t.actRef,
+      category: t.category,
+      description: t.description,
+      fields: t.fields,
+      body: t.body,
+      sortOrder: t.sortOrder,
+      isPublished: true,
+      provenance: {
+        sourceAuthority: `${t.actRef} Statutory Drafting Standards`,
+        sourceUrl: 'https://www.indiacode.nic.in',
+        jurisdiction: 'Union of India',
+        documentType: 'Statutory Document Template',
+        retrievedAt: new Date(),
+        lastVerifiedAt: new Date('2026-08-15'),
+        contentVersion: 1,
+        sourceHash: hashString(`${t.templateId}:${t.body}`),
+        extractionMethod: 'curated_statute' as const,
+        reviewStatus: 'verified' as const,
+        reviewedBy: 'LegalConnect Legal Information Architect',
+        license: 'Government Open Data License (GODL-India)'
+      }
+    })
+  });
 
-    await LegalTemplateModel.updateOne(
-      { templateId: t.templateId },
-      {
-        $set: {
-          templateId: t.templateId,
-          title: t.title,
-          actRef: t.actRef,
-          category: t.category,
-          description: t.description,
-          fields: t.fields,
-          body: t.body,
-          sortOrder: t.sortOrder,
-          isPublished: true,
-          provenance
-        }
-      },
-      { upsert: true }
-    );
-    templatesCount++;
-  }
-
-  // 6. Practice Areas Migration (idempotent – never overwrite admin edits)
-  let practiceAreasCount = 0;
-  for (const pa of practiceAreasSeedCatalog) {
-    const provenance = {
-      sourceAuthority: 'Bar Council of India / High Court Practice Rules',
-      sourceUrl: 'http://www.barcouncilofindia.org',
-      jurisdiction: 'Union of India',
-      documentType: 'Practice Area Taxonomy',
-      retrievedAt: new Date(),
-      lastVerifiedAt: new Date('2026-08-15'),
-      contentVersion: 1,
-      sourceHash: hashString(`${pa.id}:${pa.name}:${pa.description}`),
-      extractionMethod: 'curated_statute' as const,
-      reviewStatus: 'verified' as const,
-      reviewedBy: 'LegalConnect Legal Information Architect',
-      license: 'Government Open Data License (GODL-India)'
-    };
-
-    await PracticeAreaModel.updateOne(
-      { id: pa.id },
-      {
-        $setOnInsert: {
-          ...pa,
-          aliases: [],
-          isPublished: true,
-          version: 1,
-          provenance
-        }
-      },
-      { upsert: true }
-    );
-    practiceAreasCount++;
-  }
+  // 6. Practice Areas Migration (always preserve admin edits even during forced migration)
+  const practiceAreasResult = await syncCatalogCollection({
+    label: 'PracticeAreas',
+    model: PracticeAreaModel,
+    keyField: 'id',
+    items: practiceAreasSeedCatalog,
+    getKey: pa => pa.id,
+    forceOverwrite: force,
+    preserveExistingOnForce: true,
+    onSynced: () => invalidatePracticeAreaCache(),
+    buildDocument: pa => ({
+      ...pa,
+      aliases: [],
+      isPublished: true,
+      version: 1,
+      provenance: {
+        sourceAuthority: 'Bar Council of India / High Court Practice Rules',
+        sourceUrl: 'http://www.barcouncilofindia.org',
+        jurisdiction: 'Union of India',
+        documentType: 'Practice Area Taxonomy',
+        retrievedAt: new Date(),
+        lastVerifiedAt: new Date('2026-08-15'),
+        contentVersion: 1,
+        sourceHash: hashString(`${pa.id}:${pa.name}:${pa.description}`),
+        extractionMethod: 'curated_statute' as const,
+        reviewStatus: 'verified' as const,
+        reviewedBy: 'LegalConnect Legal Information Architect',
+        license: 'Government Open Data License (GODL-India)'
+      }
+    })
+  });
 
   // 7. FAQs Migration
-  let faqsCount = 0;
-  for (const f of faqs) {
-    const provenance = {
-      sourceAuthority: 'LegalConnect Information & DPDP Act Compliance Governance',
-      sourceUrl: 'https://meity.gov.in',
-      jurisdiction: 'Union of India',
-      documentType: 'Platform FAQ / Explanatory Guide',
-      retrievedAt: new Date(),
-      lastVerifiedAt: new Date('2026-08-15'),
-      contentVersion: 1,
-      sourceHash: hashString(`${f.id}:${f.question}:${f.answer}`),
-      extractionMethod: 'manual_review' as const,
-      reviewStatus: 'verified' as const,
-      reviewedBy: 'LegalConnect Legal Information Architect',
-      license: 'Government Open Data License (GODL-India)'
-    };
-
-    await FaqModel.updateOne(
-      { faqId: f.id },
-      {
-        $set: {
-          faqId: f.id,
-          category: f.category,
-          badge: f.badge,
-          question: f.question,
-          answer: f.answer,
-          isPublished: true,
-          sortOrder: faqsCount + 1,
-          provenance
-        }
-      },
-      { upsert: true }
-    );
-    faqsCount++;
-  }
+  const faqsResult = await syncCatalogCollection({
+    label: 'FAQs',
+    model: FaqModel,
+    keyField: 'faqId',
+    items: faqs,
+    getKey: f => f.id,
+    forceOverwrite: force,
+    buildDocument: (f, idx) => ({
+      faqId: f.id,
+      category: f.category,
+      badge: f.badge,
+      question: f.question,
+      answer: f.answer,
+      isPublished: true,
+      sortOrder: idx + 1,
+      provenance: {
+        sourceAuthority: 'LegalConnect Information & DPDP Act Compliance Governance',
+        sourceUrl: 'https://meity.gov.in',
+        jurisdiction: 'Union of India',
+        documentType: 'Platform FAQ / Explanatory Guide',
+        retrievedAt: new Date(),
+        lastVerifiedAt: new Date('2026-08-15'),
+        contentVersion: 1,
+        sourceHash: hashString(`${f.id}:${f.question}:${f.answer}`),
+        extractionMethod: 'manual_review' as const,
+        reviewStatus: 'verified' as const,
+        reviewedBy: 'LegalConnect Legal Information Architect',
+        license: 'Government Open Data License (GODL-India)'
+      }
+    })
+  });
 
   // 8. Landmark Judicial Decisions Migration
   const landmarkDecisions = [
@@ -679,103 +745,113 @@ export async function runLegalPlatformMigration(force: boolean = false): Promise
     }
   ];
 
-  let judicialCount = 0;
-  for (const jd of landmarkDecisions) {
-    const provenance = {
-      sourceAuthority: jd.court,
-      sourceUrl: jd.officialDocumentUrl || 'https://judgments.ecourts.gov.in',
-      jurisdiction: 'Supreme Court of India',
-      documentType: 'Supreme Court Judgment',
-      publicationDate: jd.decisionDate,
-      retrievedAt: new Date(),
-      lastVerifiedAt: new Date('2026-08-15'),
-      contentVersion: 1,
-      sourceHash: hashString(`${jd.caseId}:${jd.citation}:${jd.holding}`),
-      extractionMethod: 'court_order_digest' as const,
-      reviewStatus: 'verified' as const,
-      reviewedBy: 'LegalConnect Senior Judicial Researcher',
-      license: 'Public Domain / Open Judicial Record'
-    };
+  const judicialResult = await syncCatalogCollection({
+    label: 'JudicialDecisions',
+    model: JudicialDecisionModel,
+    keyField: 'caseId',
+    items: landmarkDecisions,
+    getKey: jd => jd.caseId,
+    forceOverwrite: force,
+    buildDocument: jd => ({
+      ...jd,
+      provenance: {
+        sourceAuthority: jd.court,
+        sourceUrl: jd.officialDocumentUrl || 'https://judgments.ecourts.gov.in',
+        jurisdiction: 'Supreme Court of India',
+        documentType: 'Supreme Court Judgment',
+        publicationDate: jd.decisionDate,
+        retrievedAt: new Date(),
+        lastVerifiedAt: new Date('2026-08-15'),
+        contentVersion: 1,
+        sourceHash: hashString(`${jd.caseId}:${jd.citation}:${jd.holding}`),
+        extractionMethod: 'court_order_digest' as const,
+        reviewStatus: 'verified' as const,
+        reviewedBy: 'LegalConnect Senior Judicial Researcher',
+        license: 'Public Domain / Open Judicial Record'
+      }
+    })
+  });
 
-    await JudicialDecisionModel.updateOne(
-      { caseId: jd.caseId },
-      { $set: { ...jd, provenance } },
-      { upsert: true }
-    );
-    judicialCount++;
-  }
-
-  // 9. Record Ingestion Logs
-  const ingestionLogs = [
-    {
-      sourceAuthority: 'Legislative Department, Ministry of Law and Justice',
-      sourceUrl: 'https://www.indiacode.nic.in',
-      actCode: 'CENTRAL_ACTS_LIBRARY',
-      status: 'SUCCESS' as const,
-      recordsProcessed: rightsCount,
-      recordsImported: rightsCount,
-      recordsSkipped: 0,
-      license: 'Government Open Data License (GODL-India)',
-      notes: 'Statutory citizen safeguard catalog synchronized with authoritative provisions.',
-      durationMs: Date.now() - startTime
-    },
-    {
-      sourceAuthority: 'Supreme Court of India eCourts Judgments Portal',
-      sourceUrl: 'https://judgments.ecourts.gov.in/pdfsearch/',
-      actCode: 'LANDMARK_PRECEDENTS',
-      status: 'SUCCESS' as const,
-      recordsProcessed: judicialCount,
-      recordsImported: judicialCount,
-      recordsSkipped: 0,
-      license: 'Public Domain / Open Judicial Record',
-      notes: 'Curated 6 landmark Supreme Court precedents linked to constitutional & statutory rights.',
-      durationMs: Date.now() - startTime
-    },
-    {
-      sourceAuthority: 'Ministry of Law & Justice / Statutory Rule Systems',
-      sourceUrl: 'https://legislative.gov.in',
-      actCode: 'DIAGNOSTIC_RULE_ENGINE',
-      status: 'SUCCESS' as const,
-      recordsProcessed: rulesCount,
-      recordsImported: rulesCount,
-      recordsSkipped: 0,
-      license: 'Government Open Data License (GODL-India)',
-      notes: 'Deterministic legal crisis rules migrated from code to database.',
-      durationMs: Date.now() - startTime
-    }
+  const stepResults = [
+    rightsResult,
+    crisesResult,
+    rulesResult,
+    scenariosResult,
+    templatesResult,
+    practiceAreasResult,
+    faqsResult,
+    judicialResult
   ];
+  const insertedCount = stepResults.reduce((sum, r) => sum + r.inserted, 0);
+  const existingLogsCount = await IngestionLogModel.countDocuments({}).catch(() => 0);
 
+  // 9. Record Ingestion Logs only when new data synced, forced, or logs table is empty
   let logsCount = 0;
-  for (const log of ingestionLogs) {
-    await IngestionLogModel.create({
-      ...log,
-      retrievedAt: new Date()
-    });
-    logsCount++;
+  if (insertedCount > 0 || force || existingLogsCount === 0) {
+    const ingestionLogs = [
+      {
+        sourceAuthority: 'Legislative Department, Ministry of Law and Justice',
+        sourceUrl: 'https://www.indiacode.nic.in',
+        actCode: 'CENTRAL_ACTS_LIBRARY',
+        status: 'SUCCESS' as const,
+        recordsProcessed: rightsResult.totalAfter,
+        recordsImported: force ? rightsResult.totalAfter : rightsResult.inserted,
+        recordsSkipped: 0,
+        license: 'Government Open Data License (GODL-India)',
+        notes: 'Statutory citizen safeguard catalog synchronized with authoritative provisions.',
+        durationMs: Date.now() - startTime
+      },
+      {
+        sourceAuthority: 'Supreme Court of India eCourts Judgments Portal',
+        sourceUrl: 'https://judgments.ecourts.gov.in/pdfsearch/',
+        actCode: 'LANDMARK_PRECEDENTS',
+        status: 'SUCCESS' as const,
+        recordsProcessed: judicialResult.totalAfter,
+        recordsImported: force ? judicialResult.totalAfter : judicialResult.inserted,
+        recordsSkipped: 0,
+        license: 'Public Domain / Open Judicial Record',
+        notes: 'Curated landmark Supreme Court precedents linked to constitutional & statutory rights.',
+        durationMs: Date.now() - startTime
+      },
+      {
+        sourceAuthority: 'Ministry of Law & Justice / Statutory Rule Systems',
+        sourceUrl: 'https://legislative.gov.in',
+        actCode: 'DIAGNOSTIC_RULE_ENGINE',
+        status: 'SUCCESS' as const,
+        recordsProcessed: rulesResult.totalAfter,
+        recordsImported: force ? rulesResult.totalAfter : rulesResult.inserted,
+        recordsSkipped: 0,
+        license: 'Government Open Data License (GODL-India)',
+        notes: 'Deterministic legal crisis rules synchronized with database.',
+        durationMs: Date.now() - startTime
+      }
+    ];
+
+    for (const log of ingestionLogs) {
+      await IngestionLogModel.create({
+        ...log,
+        retrievedAt: new Date()
+      }).catch(() => { });
+      logsCount++;
+    }
   }
 
   const duration = ((Date.now() - startTime) / 1000).toFixed(2);
-  console.log(`✅ Legal Platform Migration completed in ${duration}s!`);
-  console.log(`   - Statutory Rights: ${rightsCount}`);
-  console.log(`   - Diagnostic Crises: ${crisesCount}`);
-  console.log(`   - Diagnostic Rules: ${rulesCount}`);
-  console.log(`   - Emergency Scenarios: ${scenariosCount}`);
-  console.log(`   - Legal Templates: ${templatesCount}`);
-  console.log(`   - Practice Areas: ${practiceAreasCount}`);
-  console.log(`   - FAQs: ${faqsCount}`);
-  console.log(`   - Judicial Decisions: ${judicialCount}`);
-  console.log(`   - Ingestion Logs: ${logsCount}`);
+  console.log(
+    `⚡ Legal Platform catalog check complete in ${duration}s (+${insertedCount} new records | PracticeAreas: ${practiceAreasResult.totalAfter}, Rights: ${rightsResult.totalAfter}, Templates: ${templatesResult.totalAfter}, Scenarios: ${scenariosResult.totalAfter}, FAQs: ${faqsResult.totalAfter}).`
+  );
 
   return {
-    success: true,
-    rightsCount,
-    crisesCount,
-    rulesCount,
-    scenariosCount,
-    templatesCount,
-    practiceAreasCount,
-    faqsCount,
-    judicialCount,
-    logsCount
+    success: stepResults.every(r => !r.failed),
+    rightsCount: rightsResult.totalAfter,
+    crisesCount: crisesResult.totalAfter,
+    rulesCount: rulesResult.totalAfter,
+    scenariosCount: scenariosResult.totalAfter,
+    templatesCount: templatesResult.totalAfter,
+    practiceAreasCount: practiceAreasResult.totalAfter,
+    faqsCount: faqsResult.totalAfter,
+    judicialCount: judicialResult.totalAfter,
+    logsCount,
+    insertedCount
   };
 }

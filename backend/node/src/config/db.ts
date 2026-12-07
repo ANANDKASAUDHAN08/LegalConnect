@@ -13,6 +13,8 @@ import '../models/PracticeArea';
 import '../models/Faq';
 import '../models/LegalTemplate';
 import '../models/IngestionLog';
+import '../models/SeedManifest';
+import '../models/RightsTelemetryLog';
 
 export const connectDB = async () => {
   const uri = process.env.MONGODB_URI || process.env.MONGO_URI || 'mongodb://127.0.0.1:27017/legalconnect_db';
@@ -44,6 +46,8 @@ export const connectDB = async () => {
     await conn.connection.model('Faq').createIndexes().catch(() => { });
     await conn.connection.model('LegalTemplate').createIndexes().catch(() => { });
     await conn.connection.model('IngestionLog').createIndexes().catch(() => { });
+    await conn.connection.model('SeedManifest').createIndexes().catch(() => { });
+    await conn.connection.model('RightsTelemetryLog').createIndexes().catch(() => { });
     console.log('✅ MongoDB Indexes verified and synchronized across all Legal Knowledge models.');
   } catch (error: any) {
     console.error(`❌ MongoDB Connection Error: ${error.message}`);

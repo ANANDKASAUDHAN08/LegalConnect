@@ -1,30 +1,93 @@
 import { Router, Request, Response } from 'express';
+import crypto from 'crypto';
 import { asyncHandler } from '../../utils/asyncHandler';
 import Lawyer from '../../models/Lawyer';
 import PracticeAreaModel from '../../models/PracticeArea';
+import JudicialDecision from '../../models/JudicialDecision';
+import PracticeSearchLog from '../../models/PracticeSearchLog';
+import { QueryFilter } from 'mongoose';
 import { escapeRegex } from '../../utils/escapeRegex';
 import { optionalAuth, AuthenticatedRequest } from '../../middlewares/auth';
 import SavedCasePack from '../../models/SavedCasePack';
 import Notification from '../../models/Notification';
 import {
+  LeanPracticeArea,
+  ResolvedBareActSummary,
   buildSpecCountMap,
   resolveAreaStats,
   buildAliasRegex,
   getHeroSummary,
-  AdvocateStats
+  resolveBareActs
 } from '../../services/practiceAreaService';
+import type { IJudicialDecision } from '../../models/JudicialDecision';
+
+interface FeaturedLawyerCard {
+  name?: string;
+  city?: string;
+  rating?: number;
+  experience?: number;
+  consultationFee?: number;
+  avatarUrl?: string;
+  isVerified?: boolean;
+  specializations?: string[];
+  languagesSpoken?: string[];
+  isAvailable?: boolean;
+}
+
+interface LandmarkDecisionSummary {
+  caseId?: string;
+  title?: string;
+  citation?: string;
+  court?: string;
+  decisionDate?: Date | string;
+  holding?: string;
+  ratioDecidendi?: string;
+  treatment?: string;
+  officialDocumentUrl?: string;
+  bench?: string[];
+  issues?: string[];
+  connectedSections?: string[];
+  summary?: string;
+  isGeneralLandmark?: boolean;
+}
 
 const router = Router();
 
-// ── Rate-limit helpers for track / search-miss ──────────────────────────
+const buildAreaQuery = (id: string) => {
+  const isObjectId = /^[0-9a-fA-F]{24}$/.test(id);
+  return isObjectId ? { $or: [{ id }, { _id: id }] } : { id };
+};
+
+// ── Bounded Rate-limit helpers for track / search-miss ──────────────────
 
 const trackRateMap = new Map<string, number>();
 const TRACK_WINDOW_MS = 10_000; // one event per IP per 10 s
+const MAX_TRACK_KEYS = 10_000;
+
+setInterval(() => {
+  const cutoff = Date.now() - TRACK_WINDOW_MS;
+  for (const [k, ts] of trackRateMap.entries()) {
+    if (ts < cutoff) trackRateMap.delete(k);
+  }
+}, 60_000).unref();
 
 function isRateLimited(key: string): boolean {
-  const last = trackRateMap.get(key) || 0;
-  if (Date.now() - last < TRACK_WINDOW_MS) return true;
-  trackRateMap.set(key, Date.now());
+  const now = Date.now();
+  const last = trackRateMap.get(key);
+  if (last !== undefined && now - last < TRACK_WINDOW_MS) {
+    return true;
+  }
+  if (trackRateMap.size >= MAX_TRACK_KEYS) {
+    const cutoff = now - TRACK_WINDOW_MS;
+    for (const [k, ts] of trackRateMap.entries()) {
+      if (ts < cutoff || trackRateMap.size >= MAX_TRACK_KEYS) {
+        trackRateMap.delete(k);
+      } else {
+        break;
+      }
+    }
+  }
+  trackRateMap.set(key, now);
   return false;
 }
 
@@ -38,13 +101,13 @@ router.get('/practice-areas', asyncHandler(async (req: Request, res: Response) =
   const [areasFromDb, specMap, heroSummary] = await Promise.all([
     PracticeAreaModel.find({ isPublished: { $ne: false } })
       .sort({ sortOrder: 1, popular: -1, name: 1 })
-      .lean(),
+      .lean<LeanPracticeArea[]>(),
     buildSpecCountMap(),
     getHeroSummary()
   ]);
 
   // Enrich each area with live stats from the aggregation pipeline
-  const enriched = areasFromDb.map((area: any) => {
+  const enriched = areasFromDb.map(area => {
     const stats = resolveAreaStats(area.name, area.aliases || [], specMap);
     return {
       id: area.id,
@@ -68,6 +131,7 @@ router.get('/practice-areas', asyncHandler(async (req: Request, res: Response) =
       documentsChecklist: area.documentsChecklist || [],
       popular: area.popular || false,
       isFeatured: area.isFeatured || false,
+      sortOrder: area.sortOrder ?? 0,
       // Live stats from aggregation
       advocateCount: stats.totalCount,
       verifiedAdvocateCount: stats.verifiedCount,
@@ -81,7 +145,7 @@ router.get('/practice-areas', asyncHandler(async (req: Request, res: Response) =
 
   // Categories with counts — from the full published set
   const catMap = new Map<string, number>();
-  areasFromDb.forEach((p: any) => {
+  areasFromDb.forEach(p => {
     const cat = p.category || 'General';
     catMap.set(cat, (catMap.get(cat) || 0) + 1);
   });
@@ -92,14 +156,13 @@ router.get('/practice-areas', asyncHandler(async (req: Request, res: Response) =
   }));
 
   // ETag for client-side caching
-  const crypto = require('crypto');
   const etag = crypto
     .createHash('md5')
     .update(JSON.stringify({ enriched, heroSummary }))
     .digest('hex');
 
   res.set('ETag', `"${etag}"`);
-  res.set('Cache-Control', 'public, max-age=60, stale-while-revalidate=300');
+  res.set('Cache-Control', 'public, max-age=0, must-revalidate');
 
   if (req.headers['if-none-match'] === `"${etag}"`) {
     res.status(304).end();
@@ -130,7 +193,7 @@ router.get('/practice-areas/:id', asyncHandler(async (req: Request, res: Respons
   const target = await PracticeAreaModel.findOne({
     $or: [{ id }, { name: { $regex: new RegExp(`^${escapedId}$`, 'i') } }],
     isPublished: { $ne: false }
-  }).lean();
+  }).lean<LeanPracticeArea | null>();
 
   if (!target) {
     res.status(404).json({ success: false, message: `Practice area "${id}" not found.` });
@@ -140,19 +203,19 @@ router.get('/practice-areas/:id', asyncHandler(async (req: Request, res: Respons
   // Get area stats from aggregation (fixes B4 — no longer capped at 6)
   const specMap = await buildSpecCountMap();
   const stats = resolveAreaStats(
-    (target as any).name,
-    (target as any).aliases || [],
+    target.name,
+    target.aliases || [],
     specMap
   );
 
   // Build safe regex for lawyer matching (fixes B3)
   const aliasRegex = buildAliasRegex(
-    (target as any).name,
-    (target as any).aliases || []
+    target.name,
+    target.aliases || []
   );
 
   // Fetch top 6 featured lawyers (preview only; real count is from stats)
-  let featuredLawyers: any[] = [];
+  let featuredLawyers: FeaturedLawyerCard[] = [];
   try {
     featuredLawyers = await Lawyer.find({
       isVerified: true,
@@ -161,90 +224,40 @@ router.get('/practice-areas/:id', asyncHandler(async (req: Request, res: Respons
       .select('name city rating experience consultationFee avatarUrl isVerified specializations languagesSpoken isAvailable')
       .sort({ rating: -1, experience: -1 })
       .limit(6)
-      .lean();
-  } catch { }
+      .lean<FeaturedLawyerCard[]>();
+  } catch (err) {
+    console.warn('[publicPracticeRoutes] Featured lawyers lookup failed:', err);
+  }
 
-  // Resolve linked Bare Acts to deep links
-  let resolvedActs: any[] = [];
+  // Resolve linked Bare Acts to deep links without loading chapters into memory
+  let resolvedActs: Array<Pick<ResolvedBareActSummary, 'name' | 'shortName' | 'year' | 'sectionCount' | 'deepLink'>> = [];
   try {
-    const BareAct = require('../../models/BareAct').default;
-    if (Array.isArray((target as any).relevantActs) && (target as any).relevantActs.length > 0) {
-      const actNames = (target as any).relevantActs;
-      const acts = await BareAct.find({}, 'actName shortName year chapters legacy_short_names').lean();
-
-      resolvedActs = actNames.map((rawActName: string) => {
-        const cleanName = rawActName.trim();
-        const upper = cleanName.toUpperCase();
-
-        // 1. Check parenthetical abbreviation e.g. "Bharatiya Nyaya Sanhita (BNS)" -> "BNS"
-        const parenMatch = cleanName.match(/\(([A-Za-z0-9_-]+)\)/);
-        const parenShort = parenMatch ? parenMatch[1].toUpperCase() : null;
-
-        let matched: any = null;
-
-        // 2a. Direct match by extracted acronym if present
-        if (parenShort) {
-          matched = acts.find((a: any) =>
-            (a.shortName && a.shortName.toUpperCase() === parenShort) ||
-            (a.legacy_short_names || []).some((l: string) => l.toUpperCase() === parenShort)
-          );
-        }
-
-        // 2b. Match by exact shortName or legacy short name
-        if (!matched) {
-          matched = acts.find((a: any) =>
-            (a.shortName && a.shortName.toUpperCase() === upper) ||
-            (a.legacy_short_names || []).some((l: string) => l.toUpperCase() === upper)
-          );
-        }
-
-        // 2c. Match by exact actName
-        if (!matched) {
-          matched = acts.find((a: any) => a.actName && a.actName.toUpperCase() === upper);
-        }
-
-        // 2d. Normalized text containment match (stripping year and special characters)
-        if (!matched) {
-          const cleanUpper = upper.replace(/\b(18|19|20)\d{2}\b/g, '').replace(/[^A-Z0-9\s]/g, '').trim();
-          if (cleanUpper.length >= 6) {
-            matched = acts.find((a: any) => {
-              const cleanAct = (a.actName || '').toUpperCase().replace(/\b(18|19|20)\d{2}\b/g, '').replace(/[^A-Z0-9\s]/g, '').trim();
-              return cleanAct === cleanUpper || (cleanAct.length >= 8 && cleanAct.includes(cleanUpper));
-            });
-          }
-        }
-
-        // Compute total sections from chapters
-        let sectionCount = 0;
-        if (matched?.chapters && Array.isArray(matched.chapters)) {
-          sectionCount = matched.chapters.reduce((sum: number, ch: any) => sum + (ch.sections ? ch.sections.length : 0), 0);
-        }
-
-        return {
-          name: cleanName,
-          shortName: matched ? matched.shortName : (parenShort || null),
-          year: matched ? matched.year : (cleanName.match(/\b(18|19|20)\d{2}\b/) ? parseInt(cleanName.match(/\b(18|19|20)\d{2}\b/)![0], 10) : null),
-          sectionCount,
-          deepLink: matched ? `/laws/${matched.shortName}` : null
-        };
-      });
-    }
-  } catch { }
+    const actNames = Array.isArray(target.relevantActs) ? target.relevantActs : [];
+    const resolved = await resolveBareActs(actNames);
+    resolvedActs = resolved.map(({ name, shortName, year, sectionCount, deepLink }) => ({
+      name,
+      shortName,
+      year,
+      sectionCount,
+      deepLink
+    }));
+  } catch (err) {
+    console.warn('[publicPracticeRoutes] BareAct resolution failed:', err);
+  }
 
   // Resolve landmark judicial decisions with flexible statutory matching
-  let landmarkDecisions: any[] = [];
+  let landmarkDecisions: LandmarkDecisionSummary[] = [];
   try {
-    const JudicialDecision = require('../../models/JudicialDecision').default;
-    const rawActs = Array.isArray((target as any).relevantActs) ? (target as any).relevantActs : [];
+    const rawActs = Array.isArray(target.relevantActs) ? target.relevantActs : [];
 
     // Extract core statutory keywords (e.g. "Bharatiya Nyaya Sanhita (BNS)" -> "Bharatiya Nyaya Sanhita")
     const searchTerms: string[] = rawActs.map((a: string) =>
       a.replace(/\s*\([^)]*\)/g, '')
-       .replace(/,\s*\d{4}/g, '')
-       .replace(/\b(18|19|20)\d{2}\b/g, '')
-       .replace(/Sec(tion)?\s*\d+/gi, '')
-       .replace(/Art(icle)?\s*\d+/gi, '')
-       .trim()
+        .replace(/,\s*\d{4}/g, '')
+        .replace(/\b(18|19|20)\d{2}\b/g, '')
+        .replace(/Sec(tion)?\s*\d+/gi, '')
+        .replace(/Art(icle)?\s*\d+/gi, '')
+        .trim()
     ).filter((t: string) => t.length > 2);
 
     // Include common statutory acronyms (BNS, BNSS, BSA, IPC, CrPC, IT Act, DPDP, NI Act, RERA, POSH, MACT, IBC)
@@ -255,12 +268,12 @@ router.get('/practice-areas/:id', asyncHandler(async (req: Request, res: Respons
       }
     });
 
-    const orClauses: any[] = searchTerms.map(term => ({
+    const orClauses: QueryFilter<IJudicialDecision>[] = searchTerms.map(term => ({
       connectedActs: { $regex: new RegExp(escapeRegex(term), 'i') }
     }));
 
-    if ((target as any).name) {
-      const areaKeyword = (target as any).name.replace(/&.*/, '').trim();
+    if (target.name) {
+      const areaKeyword = target.name.replace(/&.*/, '').trim();
       if (areaKeyword.length > 3) {
         orClauses.push({ issues: { $regex: new RegExp(escapeRegex(areaKeyword), 'i') } });
       }
@@ -273,23 +286,26 @@ router.get('/practice-areas/:id', asyncHandler(async (req: Request, res: Respons
       })
         .select('caseId title citation court decisionDate holding ratioDecidendi treatment officialDocumentUrl bench issues connectedSections summary')
         .limit(4)
-        .lean();
+        .lean<LandmarkDecisionSummary[]>();
     }
 
-    // Graceful fallback to prominent constitutional landmarks if no specific decisions match
+    // Tag general constitutional precedents explicitly when no area-specific decisions matched
     if (landmarkDecisions.length === 0) {
-      landmarkDecisions = await JudicialDecision.find({ isLandmark: true })
+      const generalLandmarks = await JudicialDecision.find({ isLandmark: true })
         .select('caseId title citation court decisionDate holding ratioDecidendi treatment officialDocumentUrl bench issues connectedSections summary')
         .sort({ decisionDate: -1 })
         .limit(3)
-        .lean();
+        .lean<LandmarkDecisionSummary[]>();
+      landmarkDecisions = generalLandmarks.map(doc => ({ ...doc, isGeneralLandmark: true }));
     }
-  } catch { }
+  } catch (err) {
+    console.warn('[publicPracticeRoutes] Landmark decisions lookup failed:', err);
+  }
 
   res.json({
     success: true,
     data: {
-      ...(target as any),
+      ...target,
       // Real stats from aggregation (B4 fix — true count, not .limit(6).length)
       advocateCount: stats.totalCount,
       verifiedAdvocateCount: stats.verifiedCount,
@@ -312,7 +328,8 @@ router.get('/practice-areas/:id', asyncHandler(async (req: Request, res: Respons
 // ═══════════════════════════════════════════════════════════════════════════
 
 router.post('/practice-areas/:id/track', asyncHandler(async (req: Request, res: Response) => {
-  const id = req.params['id'];
+  const rawId = req.params['id'];
+  const id = (Array.isArray(rawId) ? rawId[0] : (rawId as string)) || '';
   const event = req.body?.event;
   if (!event || !['view', 'cta'].includes(event)) {
     res.status(400).json({ success: false, message: 'event must be "view" or "cta"' });
@@ -327,7 +344,7 @@ router.post('/practice-areas/:id/track', asyncHandler(async (req: Request, res: 
   }
 
   const field = event === 'view' ? 'viewCount' : 'ctaCount';
-  await PracticeAreaModel.updateOne({ id }, { $inc: { [field]: 1 } });
+  await PracticeAreaModel.updateOne(buildAreaQuery(id), { $inc: { [field]: 1 } });
 
   res.json({ success: true });
 }));
@@ -336,8 +353,6 @@ router.post('/practice-areas/:id/track', asyncHandler(async (req: Request, res: 
 // 4. POST /practice-areas/search-miss — Log zero-result public searches
 //    Stored in a lightweight collection for admin "demand gaps" panel.
 // ═══════════════════════════════════════════════════════════════════════════
-
-import PracticeSearchLog from '../../models/PracticeSearchLog';
 
 router.post('/practice-areas/search-miss', asyncHandler(async (req: Request, res: Response) => {
   const query = (req.body?.query || '').trim().toLowerCase();
@@ -367,57 +382,81 @@ router.get('/practice-areas/:id/lawyer-position', optionalAuth, asyncHandler(asy
   const target = await PracticeAreaModel.findOne({
     $or: [{ id }, { name: { $regex: new RegExp(`^${escapedId}$`, 'i') } }],
     isPublished: { $ne: false }
-  }).lean();
+  }).lean<LeanPracticeArea | null>();
 
   if (!target) {
     res.status(404).json({ success: false, message: 'Practice area not found' });
     return;
   }
 
-  const aliasRegex = buildAliasRegex((target as any).name, (target as any).aliases || []);
+  const aliasRegex = buildAliasRegex(target.name, target.aliases || []);
   const specMap = await buildSpecCountMap();
-  const stats = resolveAreaStats((target as any).name, (target as any).aliases || [], specMap);
+  const stats = resolveAreaStats(target.name, target.aliases || [], specMap);
 
-  let lawyer: any = null;
+  interface CityLawyerRankRow {
+    name?: string;
+    city?: string;
+    rating?: number;
+    experience?: number;
+    consultationFee?: number;
+    specializations?: string[];
+  }
+  let lawyer: CityLawyerRankRow | null = null;
   if (req.userId) {
     lawyer = await Lawyer.findOne({
       $or: [{ _id: req.userId }, { userId: req.userId }]
-    }).lean();
+    }).lean<CityLawyerRankRow | null>();
   }
 
-  const city = (req.query['city'] as string) || lawyer?.city || 'Delhi';
-  const userFee = lawyer?.consultationFee || Number(req.query['fee']) || 2000;
-  const userRating = lawyer?.rating || 4.8;
+  const city = ((req.query['city'] as string) || lawyer?.city || '').trim();
+  const parsedFee = Number(req.query['fee']);
+  const userFee: number | null =
+    typeof lawyer?.consultationFee === 'number' && lawyer.consultationFee > 0
+      ? lawyer.consultationFee
+      : (Number.isFinite(parsedFee) && parsedFee > 0 ? parsedFee : null);
+  const userRating: number | null =
+    typeof lawyer?.rating === 'number' && lawyer.rating > 0 ? lawyer.rating : null;
 
-  // Query verified advocates in this city with this specialization
-  const lawyersInCity = await Lawyer.find({
-    isVerified: true,
-    city: { $regex: new RegExp(`^${escapeRegex(city)}$`, 'i') },
-    specializations: { $regex: aliasRegex }
-  })
-    .select('name city rating experience consultationFee')
-    .sort({ rating: -1, experience: -1 })
-    .lean();
+  // Query verified advocates in this city with this specialization (when city is known)
+  const lawyersInCity = city
+    ? await Lawyer.find({
+      isVerified: true,
+      city: { $regex: new RegExp(`^${escapeRegex(city)}$`, 'i') },
+      specializations: { $regex: aliasRegex }
+    })
+      .select('name city rating experience consultationFee')
+      .sort({ rating: -1, experience: -1 })
+      .lean<CityLawyerRankRow[]>()
+    : [];
 
-  const totalInCity = Math.max(lawyersInCity.length, 1);
-  const higherRanked = lawyersInCity.filter((l: any) => (l.rating || 0) > userRating).length;
-  const rank = higherRanked + 1;
-  const percentile = Math.min(99, Math.max(1, Math.round(((totalInCity - rank + 1) / totalInCity) * 100)));
-  const diff = userFee - (stats.feeMedian || 2500);
+  const totalInCity = lawyersInCity.length;
+  const rank =
+    totalInCity > 0 && userRating !== null
+      ? lawyersInCity.filter(l => (l.rating || 0) > userRating).length + 1
+      : null;
+  const percentile =
+    rank !== null && totalInCity > 0
+      ? Math.min(99, Math.max(1, Math.round(((totalInCity - rank + 1) / totalInCity) * 100)))
+      : null;
+  const medianFee = stats.feeMedian > 0 ? stats.feeMedian : null;
+  const diff = userFee !== null && medianFee !== null ? userFee - medianFee : null;
 
   res.json({
     success: true,
     data: {
       isPracticingInArea: lawyer ? (lawyer.specializations || []).some((s: string) => aliasRegex.test(s)) : true,
       lawyerName: lawyer?.name || 'Advocate',
-      city,
+      city: city || null,
       rank,
       totalInCity,
       userFee,
-      medianFee: stats.feeMedian || 2500,
+      medianFee,
       diff,
-      percentile: percentile >= 75 ? `Top ${100 - percentile + 5}% Leader` : 'Competitive Practice Tier',
-      verifiedCompetitors: lawyersInCity.slice(0, 3).map((l: any) => ({
+      percentile:
+        percentile !== null
+          ? (percentile >= 75 ? `Top ${100 - percentile + 5}% Leader` : 'Competitive Practice Tier')
+          : 'Unbenchmarked City',
+      verifiedCompetitors: lawyersInCity.slice(0, 3).map(l => ({
         name: l.name,
         rating: l.rating,
         experience: l.experience,
@@ -439,7 +478,7 @@ router.get('/practice-areas/:id/demand', asyncHandler(async (req: Request, res: 
   const target = await PracticeAreaModel.findOne({
     $or: [{ id }, { name: { $regex: new RegExp(`^${escapedId}$`, 'i') } }],
     isPublished: { $ne: false }
-  }).lean();
+  }).lean<LeanPracticeArea | null>();
 
   if (!target) {
     res.status(404).json({ success: false, message: 'Practice area not found' });
@@ -447,17 +486,17 @@ router.get('/practice-areas/:id/demand', asyncHandler(async (req: Request, res: 
   }
 
   const specMap = await buildSpecCountMap();
-  const stats = resolveAreaStats((target as any).name, (target as any).aliases || [], specMap);
+  const stats = resolveAreaStats(target.name, target.aliases || [], specMap);
 
-  const viewCount = (target as any).viewCount || 0;
-  const ctaCount = (target as any).ctaCount || 0;
+  const viewCount = target.viewCount || 0;
+  const ctaCount = target.ctaCount || 0;
   const monthlySearches = viewCount + ctaCount;
 
   // Underserved areas — only from real topCities data where advocate coverage is thin
   const underservedCities = (stats.topCities || [])
-    .filter((tc: any) => tc.count <= 3 && tc.count > 0)
+    .filter(tc => tc.count <= 3 && tc.count > 0)
     .slice(0, 4)
-    .map((tc: any) => ({
+    .map(tc => ({
       city: tc.city,
       advocates: tc.count,
       searches: 0,
@@ -467,8 +506,8 @@ router.get('/practice-areas/:id/demand', asyncHandler(async (req: Request, res: 
   res.json({
     success: true,
     data: {
-      areaId: (target as any).id,
-      name: (target as any).name,
+      areaId: target.id,
+      name: target.name,
       monthlySearches,
       growthPercentage: null, // Not yet tracked — requires time-series analytics
       demandLevel: monthlySearches === 0 ? 'Not yet measured' : (monthlySearches > 800 ? 'High' : 'Moderate'),
@@ -489,7 +528,7 @@ router.get('/practice-areas/:id/my-matter', optionalAuth, asyncHandler(async (re
   const target = await PracticeAreaModel.findOne({
     $or: [{ id }, { name: { $regex: new RegExp(`^${escapedId}$`, 'i') } }],
     isPublished: { $ne: false }
-  }).lean();
+  }).lean<LeanPracticeArea | null>();
 
   if (!target) {
     res.status(404).json({ success: false, message: 'Practice area not found' });
@@ -501,8 +540,8 @@ router.get('/practice-areas/:id/my-matter', optionalAuth, asyncHandler(async (re
     return;
   }
 
-  const category = (target as any).category || '';
-  const name = (target as any).name || '';
+  const category = target.category || '';
+  const name = target.name || '';
 
   const pack = await SavedCasePack.findOne({
     userId: req.userId,
@@ -527,7 +566,7 @@ router.get('/practice-areas/:id/my-matter', optionalAuth, asyncHandler(async (re
       packId: String(pack._id),
       title: `${pack.category} matter (${pack.location})`,
       currentStageIndex,
-      totalStages: Math.max(steps.length, (target as any).forumJourney?.length || 4),
+      totalStages: Math.max(steps.length, target.forumJourney?.length || 4),
       stageName: steps[currentStageIndex - 1]?.title || 'Document preparation & consultation',
       location: pack.location,
       documentsCount: pack.roadmap?.documents?.length || 0,
@@ -551,19 +590,22 @@ router.get('/practice-areas/:id/my-matter', optionalAuth, asyncHandler(async (re
  * @returns 200 JSON with subscription confirmation and dispatch details
  */
 router.post('/practice-areas/:id/alert', optionalAuth, asyncHandler(async (req: AuthenticatedRequest, res: Response) => {
-  const id = req.params['id'];
+  const rawId = req.params['id'];
+  const id = (Array.isArray(rawId) ? rawId[0] : (rawId as string)) || '';
   const { city, alertType, channels } = req.body || {};
 
-  const area = await PracticeAreaModel.findOne({ id }).lean();
+  const area = await PracticeAreaModel.findOne(buildAreaQuery(id)).lean();
+  const areaId = area?.id || id;
   const areaName = area?.name || id;
   const channelList = Array.isArray(channels) && channels.length > 0 ? channels : ['in_app', 'email'];
 
   try {
     if (req.userId) {
       // Clean up previous active alert notification for this practice area to prevent notification clutter
+      const matchIds = Array.from(new Set([areaId, id].filter(Boolean)));
       await Notification.deleteMany({
         recipientUserId: req.userId,
-        'metadata.practiceAreaId': id
+        'metadata.practiceAreaId': { $in: matchIds }
       });
 
       await Notification.create({
@@ -573,11 +615,11 @@ router.post('/practice-areas/:id/alert', optionalAuth, asyncHandler(async (req: 
         title: `Alert Active: ${areaName}`,
         summary: `You will be notified via ${channelList.join(' & ')} when ${alertType === 'free_consult' ? 'free consultation (₹0)' : 'verified'} advocates become available in ${city || 'your city'}.`,
         icon: 'bell',
-        actionUrl: `/specializations?area=${id}`,
+        actionUrl: `/specializations?area=${areaId}`,
         isRead: false,
         priority: 'normal',
         metadata: {
-          practiceAreaId: id,
+          practiceAreaId: areaId,
           city: city || 'All Cities',
           alertType: alertType || 'available_now',
           channels: channelList,
@@ -610,14 +652,18 @@ router.post('/practice-areas/:id/alert', optionalAuth, asyncHandler(async (req: 
  * @returns 200 JSON with { subscribed: boolean, alertType?, city?, channels? }
  */
 router.get('/practice-areas/:id/alert-status', optionalAuth, asyncHandler(async (req: AuthenticatedRequest, res: Response) => {
-  const id = req.params['id'];
+  const rawId = req.params['id'];
+  const id = (Array.isArray(rawId) ? rawId[0] : (rawId as string)) || '';
   if (!req.userId) {
     return res.json({ subscribed: false });
   }
 
+  const area = await PracticeAreaModel.findOne(buildAreaQuery(id), 'id').lean();
+  const matchIds = Array.from(new Set([area?.id, id].filter(Boolean)));
+
   const existing = await Notification.findOne({
     recipientUserId: req.userId,
-    'metadata.practiceAreaId': id
+    'metadata.practiceAreaId': { $in: matchIds }
   }).sort({ createdAt: -1 }).lean();
 
   if (existing && existing.metadata) {
@@ -645,11 +691,14 @@ router.get('/practice-areas/:id/alert-status', optionalAuth, asyncHandler(async 
  * @returns 200 JSON with cancellation confirmation
  */
 router.delete('/practice-areas/:id/alert', optionalAuth, asyncHandler(async (req: AuthenticatedRequest, res: Response) => {
-  const id = req.params['id'];
+  const rawId = req.params['id'];
+  const id = (Array.isArray(rawId) ? rawId[0] : (rawId as string)) || '';
   if (req.userId) {
+    const area = await PracticeAreaModel.findOne(buildAreaQuery(id), 'id').lean();
+    const matchIds = Array.from(new Set([area?.id, id].filter(Boolean)));
     await Notification.deleteMany({
       recipientUserId: req.userId,
-      'metadata.practiceAreaId': id
+      'metadata.practiceAreaId': { $in: matchIds }
     });
   }
 
