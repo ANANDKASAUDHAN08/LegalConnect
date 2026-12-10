@@ -658,10 +658,14 @@
         <div
           class="rounded-3xl overflow-hidden border border-slate-200/80 dark:border-slate-800 shadow-md bg-white dark:bg-slate-900">
           <!-- Map Preview Window -->
-          <div class="relative bg-slate-100 dark:bg-slate-950">
-            <div *ngIf="!isMapLoaded" class="w-full h-64 sm:h-72 lg:h-80 shimmer-wave"></div>
-            <iframe *ngIf="sanitizedMapUrl" [src]="sanitizedMapUrl" class="w-full h-64 sm:h-72 lg:h-80 border-0"
-              [class.hidden]="!isMapLoaded" loading="lazy" allowfullscreen (load)="onMapLoad()"></iframe>
+          <div class="relative w-full h-64 sm:h-72 lg:h-80 bg-slate-100 dark:bg-slate-950 overflow-hidden">
+            <div *ngIf="!isMapLoaded" class="absolute inset-0 z-[6] shimmer-wave pointer-events-none"></div>
+            <iframe *ngIf="!useFreeMiniMap && sanitizedMapUrl" [src]="sanitizedMapUrl" class="w-full h-full border-0"
+              [class.opacity-0]="!isMapLoaded" loading="lazy" allowfullscreen (load)="onMapLoad()"></iframe>
+            <app-mini-map *ngIf="useFreeMiniMap && resolvedCoords" class="block w-full h-full"
+              [lat]="resolvedCoords.lat" [lng]="resolvedCoords.lng" [zoom]="15" [title]="resource.name"
+              [address]="resource.address" (mapReady)="onMapLoad()">
+            </app-mini-map>
           </div>
 
           <!-- Actions & Spoken Languages -->

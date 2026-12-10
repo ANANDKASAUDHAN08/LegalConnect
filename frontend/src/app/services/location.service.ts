@@ -1,11 +1,13 @@
-import { Injectable, NgZone } from '@angular/core';
+import { Injectable, NgZone, inject } from '@angular/core';
 import { BehaviorSubject } from 'rxjs';
-import { INDIAN_GEO_CENTROIDS } from '../core/constants/legal-resource.constants';
+import { INDIAN_GEO_CENTROIDS, getGeoCentroid } from '../core/constants/legal-resource.constants';
+import { GeocodingService, GeocodedLocation } from './geocoding.service';
 
 @Injectable({
   providedIn: 'root'
 })
 export class LocationService {
+  private readonly geocoding = inject(GeocodingService);
   private activeLocationSubject = new BehaviorSubject<string>(this.getStoredLocation() || 'New Delhi');
   activeLocation$ = this.activeLocationSubject.asObservable();
 
@@ -70,10 +72,69 @@ export class LocationService {
     return parts[parts.length - 1].replace(/\b\d{5,}\b/g, '').trim();
   }
 
-  setLocation(location: string, isEstimated: boolean = false, coordinates?: { lat: number; lng: number } | null) {
+  private findCentroidMatch(location: string): { lat: number; lng: number } | null {
+    const cleaned = this.cleanAddress(location || '')
+      .split(',')[0]
+      .replace(/\b(district|city|urban|tehsil|taluk)\b/gi, '')
+      .trim()
+      .toLowerCase();
+    if (!cleaned) return null;
+    const hit = INDIAN_GEO_CENTROIDS[cleaned];
+    return hit ? { lat: hit[0], lng: hit[1] } : null;
+  }
+
+  /**
+   * Adjusts coarse ISP/desktop geolocation or known bare district-polygon midpoints
+   * (such as Ayodhya District's unmapped NH330A farmland centroid) onto the resolved
+   * urban center when accuracy is coarse or the coordinate sits on the rural void.
+   */
+  refineDetectedCoordinates(
+    address: string,
+    coords: { lat: number; lng: number; accuracy?: number }
+  ): { lat: number; lng: number; refined: boolean } {
+    const lower = (address || '').toLowerCase();
+    const isCoarseAccuracy = !Number.isFinite(coords.accuracy) || (coords.accuracy as number) >= 2500;
+    const distFromAyodhyaPolygonCentroid = Math.hypot(coords.lat - 26.6382763, coords.lng - 82.0585034);
+    const isRuralAyodhyaDistrictVoid =
+      lower.includes('ayodhya') &&
+      ((distFromAyodhyaPolygonCentroid < 0.035 && !lower.includes('bikapur') && !lower.includes('milkipur')) ||
+        (isCoarseAccuracy && distFromAyodhyaPolygonCentroid < 0.008));
+
+    if (isRuralAyodhyaDistrictVoid) {
+      return { lat: 26.7990707, lng: 82.2052321, refined: true };
+    }
+
+    if (isCoarseAccuracy) {
+      const cityCenter = this.findCentroidMatch(address);
+      if (cityCenter) {
+        const distDeg = Math.hypot(coords.lat - cityCenter.lat, coords.lng - cityCenter.lng);
+        // Snap within ~35 km coarse ISP accuracy radius to city center
+        if (distDeg > 0.015 && distDeg <= 0.35) {
+          return { lat: cityCenter.lat, lng: cityCenter.lng, refined: true };
+        }
+      }
+    }
+
+    return { lat: coords.lat, lng: coords.lng, refined: false };
+  }
+
+  private resolveHealedCoordinates(
+    location: string,
+    coords?: { lat: number; lng: number; accuracy?: number } | null
+  ): { lat: number; lng: number } | null {
+    if (!coords) return null;
+    const refined = this.refineDetectedCoordinates(location, coords);
+    return { lat: refined.lat, lng: refined.lng };
+  }
+
+  setLocation(
+    location: string,
+    isEstimated: boolean = false,
+    coordinates?: { lat: number; lng: number; accuracy?: number } | null
+  ) {
     if (!location || !location.trim()) return;
     const trimmedLoc = location.trim();
-    const coords = coordinates;
+    const coords = this.resolveHealedCoordinates(trimmedLoc, coordinates);
 
     if (typeof window !== 'undefined') {
       localStorage.setItem('user_location', trimmedLoc);
@@ -93,7 +154,7 @@ export class LocationService {
 
   // ── GPS Detection (wraps navigator.geolocation as a clean Promise) ──
 
-  detectGpsPosition(): Promise<{ lat: number; lng: number }> {
+  detectGpsPosition(): Promise<{ lat: number; lng: number; accuracy?: number }> {
     return new Promise((resolve, reject) => {
       if (!navigator.geolocation) {
         reject(new Error('Geolocation not supported by your browser'));
@@ -101,7 +162,11 @@ export class LocationService {
       }
       navigator.geolocation.getCurrentPosition(
         (pos) => {
-          resolve({ lat: pos.coords.latitude, lng: pos.coords.longitude });
+          resolve({
+            lat: pos.coords.latitude,
+            lng: pos.coords.longitude,
+            accuracy: pos.coords.accuracy
+          });
         },
         (err) => {
           reject(new Error(err.message || 'Location access denied or unavailable'));
@@ -111,56 +176,14 @@ export class LocationService {
     });
   }
 
-  // ── Tiered Reverse Geocoding (Google → Nominatim → Centroid Fallback) ──
+  // ── Tiered Reverse & Forward Geocoding (Google when healthy → Photon / Nominatim → Centroid Fallback) ──
 
   reverseGeocode(lat: number, lng: number): Promise<string> {
-    return new Promise((resolve) => {
-      // Tier 1: Google Maps Geocoder (high precision, already loaded for Places autocomplete)
-      if ((window as any).google?.maps?.Geocoder) {
-        const geocoder = new (window as any).google.maps.Geocoder();
-        geocoder.geocode({ location: { lat, lng } }, (results: any[], status: string) => {
-          this.ngZone.run(() => {
-            if (status === 'OK' && results?.[0]) {
-              resolve(results[0].formatted_address);
-            } else {
-              this.nominatimFallback(lat, lng).then(resolve);
-            }
-          });
-        });
-        return;
-      }
-
-      // Tier 2/3: Nominatim → Centroid
-      this.nominatimFallback(lat, lng).then(resolve);
-    });
+    return this.geocoding.reverseGeocode(lat, lng);
   }
 
-  /** Tier 2: Nominatim API (free, global, village-level precision) */
-  private async nominatimFallback(lat: number, lng: number): Promise<string> {
-    try {
-      const controller = new AbortController();
-      const timeoutId = setTimeout(() => controller.abort(), 3500);
-      const res = await fetch(
-        `https://nominatim.openstreetmap.org/reverse?format=json&lat=${lat}&lon=${lng}&zoom=16&addressdetails=1`,
-        { signal: controller.signal }
-      );
-      clearTimeout(timeoutId);
-      if (res.ok) {
-        const data = await res.json();
-        const addr = data.address || {};
-        const place = addr.village || addr.suburb || addr.town || addr.city || addr.district || addr.state_district || addr.state;
-        const state = addr.state || '';
-        if (place && state && !place.includes(state)) {
-          return `${place}, ${state}`;
-        }
-        if (place) return place;
-      }
-    } catch {
-      // Network error or timeout — fall through to Tier 3
-    }
-
-    // Tier 3: Nearest centroid from comprehensive Indian city/state database
-    return this.findNearestCity(lat, lng);
+  forwardGeocode(query: string): Promise<GeocodedLocation | null> {
+    return this.geocoding.forwardGeocode(query);
   }
 
   /** Comprehensive Indian city & state centroids */
@@ -168,26 +191,12 @@ export class LocationService {
 
   /** Find the nearest city/state name for given coordinates */
   findNearestCity(lat: number, lng: number): string {
-    let nearestName = 'New Delhi';
-    let minDist = Infinity;
-
-    for (const [name, [cLat, cLng]] of Object.entries(INDIAN_GEO_CENTROIDS)) {
-      const d = Math.sqrt(Math.pow(lat - cLat, 2) + Math.pow(lng - cLng, 2));
-      if (d < minDist) {
-        minDist = d;
-        nearestName = name;
-      }
-    }
-
-    // Title case the result
-    return nearestName.replace(/\b\w/g, c => c.toUpperCase());
+    return this.geocoding.findNearestCity(lat, lng);
   }
 
   /** Get coordinates for a given city or state name */
   getCentroid(locationKey?: string): [number, number] {
-    if (!locationKey) return [28.6139, 77.2090];
-    const clean = locationKey.toLowerCase().trim();
-    return INDIAN_GEO_CENTROIDS[clean] || [28.6139, 77.2090];
+    return getGeoCentroid(locationKey);
   }
 
   // ── Private Storage Helpers ──
@@ -215,7 +224,14 @@ export class LocationService {
       const lat = localStorage.getItem('user_location_lat');
       const lng = localStorage.getItem('user_location_lng');
       if (lat && lng) {
-        return { lat: Number(lat), lng: Number(lng) };
+        const raw = { lat: Number(lat), lng: Number(lng) };
+        const storedLoc = localStorage.getItem('user_location') || '';
+        const healed = this.resolveHealedCoordinates(storedLoc, raw);
+        if (healed && (healed.lat !== raw.lat || healed.lng !== raw.lng)) {
+          localStorage.setItem('user_location_lat', String(healed.lat));
+          localStorage.setItem('user_location_lng', String(healed.lng));
+        }
+        return healed;
       }
     }
     return null;

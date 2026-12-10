@@ -242,7 +242,7 @@ export const INDIAN_GEO_CENTROIDS: Record<string, [number, number]> = {
   'gwalior': [26.2183, 78.1828],
   'jabalpur': [23.1815, 79.9864],
   'udaipur': [24.5854, 73.7125],
-  'ayodhya': [26.7922, 82.1998],
+  'ayodhya': [26.7991, 82.2052],
   'gorakhpur': [26.7606, 83.3732],
   'bareilly': [28.3670, 79.4304],
   'aligarh': [27.8974, 78.0880],
@@ -298,12 +298,22 @@ export const INDIAN_GEO_CENTROIDS: Record<string, [number, number]> = {
 };
 
 /**
- * Resolves standard coordinates for any Indian city or state
+ * Resolves standard coordinates for any Indian city, state, or formatted "City, State" string
  */
 export function getGeoCentroid(locationKey?: string): [number, number] {
   if (!locationKey) return [28.6139, 77.2090];
   const clean = locationKey.toLowerCase().trim();
-  return INDIAN_GEO_CENTROIDS[clean] || [28.6139, 77.2090];
+  if (INDIAN_GEO_CENTROIDS[clean]) return INDIAN_GEO_CENTROIDS[clean];
+
+  const firstPart = clean
+    .split(',')[0]
+    .replace(/\b(district|city|urban|tehsil|taluk)\b/gi, '')
+    .trim();
+  if (firstPart && INDIAN_GEO_CENTROIDS[firstPart]) {
+    return INDIAN_GEO_CENTROIDS[firstPart];
+  }
+
+  return [28.6139, 77.2090];
 }
 
 /** Canonical Validation Constraints (Mirroring Backend API Rules) */

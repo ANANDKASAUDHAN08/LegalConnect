@@ -387,10 +387,14 @@
         </div>
       </aside>
 
-      <!-- ══ MAP LOCATION MODAL ══ -->
-      <app-location-map-modal *ngIf="showLocationModal" [initialCity]="selectedLocation"
-        (locationConfirmed)="onMapLocationConfirmed($event)" (closed)="closeLocationModal()">
+      <!-- ══ MAP LOCATION MODAL (deferred chunk until opened) ══ -->
+      @defer (when showLocationModal) {
+      @if (showLocationModal) {
+      <app-location-map-modal [initialCity]="selectedLocation" (locationConfirmed)="onMapLocationConfirmed($event)"
+        (closed)="closeLocationModal()">
       </app-location-map-modal>
+      }
+      }
 
       <!-- RIGHT RESULTS PANE -->
       <main class="flex-1 w-full">

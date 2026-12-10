@@ -46,9 +46,17 @@ export class ThemeService {
     };
   }
 
-  // Applies custom style sheets to a Google Map instance
+  // Applies custom style sheets to either a FreeMapController or a Google Map instance
   applyMapTheme(map: any, isSatellite = false) {
-    if (!map || !window.hasOwnProperty('google')) return;
+    if (!map) return;
+
+    // Unified FreeMapController (MapLibre GL JS / Leaflet)
+    if (typeof map.setTheme === 'function') {
+      map.setTheme(this.isDarkMode(), isSatellite);
+      return;
+    }
+
+    if (typeof (window as any).google?.maps?.MapTypeId === 'undefined') return;
 
     if (isSatellite) {
       map.setMapTypeId(google.maps.MapTypeId.SATELLITE);

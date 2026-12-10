@@ -32,6 +32,40 @@ export class IconService {
   }
 
   /**
+   * Render a registered icon as an inline SVG string with custom dimensions or classes
+   * for non-Angular imperative DOM contexts (e.g., map markers, popups, dropdown portals).
+   */
+  getStyledSvg(
+    name: string | IconName,
+    options: { size?: number; className?: string; strokeWidth?: number; style?: string } = {}
+  ): string {
+    const key = (name || '').toLowerCase();
+    let svg = this.customIcons.get(key) || ICON_REGISTRY[key] || ICON_REGISTRY['help-circle'] || '';
+    if (!svg) return '';
+
+    if (options.strokeWidth !== undefined) {
+      svg = /stroke-width="[^"]*"/.test(svg)
+        ? svg.replace(/stroke-width="[^"]*"/, `stroke-width="${options.strokeWidth}"`)
+        : svg.replace('<svg', `<svg stroke-width="${options.strokeWidth}"`);
+    }
+
+    const attrs: string[] = ['aria-hidden="true"'];
+    if (options.size !== undefined) {
+      attrs.push(`width="${options.size}"`, `height="${options.size}"`);
+    } else if (!options.className) {
+      attrs.push('width="100%"', 'height="100%"');
+    }
+    if (options.className) {
+      attrs.push(`class="${options.className}"`);
+    }
+    if (options.style) {
+      attrs.push(`style="${options.style}"`);
+    }
+
+    return svg.replace('<svg', `<svg ${attrs.join(' ')}`);
+  }
+
+  /**
    * Get SafeHtml for an icon with caching to avoid repetitive DOM sanitization
    */
   getSafeSvg(name: string | IconName): SafeHtml {

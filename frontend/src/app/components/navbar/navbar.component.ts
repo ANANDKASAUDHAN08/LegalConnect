@@ -23,6 +23,7 @@ import { PwaInstallService } from '../../services/pwa-install.service';
 import { SystemAnnouncementService } from '../../services/system-announcement.service';
 import { CommandPaletteService } from '../../services/command-palette.service';
 import { GoogleMapsLoaderService } from '../../services/google-maps-loader.service';
+import { FreePlacesAutocompleteService, FreeAutocompleteHandle } from '../../services/free-places-autocomplete.service';
 import { MediaUrlPipe } from '../../pipes/media-url.pipe';
 import { LegalService } from '../../services/legal.service';
 
@@ -102,6 +103,8 @@ export class NavbarComponent implements OnInit, OnDestroy {
   private locationSub!: Subscription;
   private scrollSub!: Subscription;
   private routerSub!: Subscription;
+  private freeAutocomplete: FreeAutocompleteHandle | null = null;
+  private stopPlacesWatcher: (() => void) | null = null;
 
   constructor(
     public auth: AuthService,
@@ -117,6 +120,7 @@ export class NavbarComponent implements OnInit, OnDestroy {
     private scrollService: ScrollService,
     private commandPaletteService: CommandPaletteService,
     private mapsLoader: GoogleMapsLoaderService,
+    private freeAutocompleteService: FreePlacesAutocompleteService,
     private legalService: LegalService
   ) { }
 
@@ -214,6 +218,8 @@ export class NavbarComponent implements OnInit, OnDestroy {
     if (this.routerSub) {
       this.routerSub.unsubscribe();
     }
+    this.stopPlacesWatcher?.();
+    this.freeAutocomplete?.destroy();
     window.removeEventListener('online', this.onOnline);
     window.removeEventListener('offline', this.onOffline);
     if (this.syncTimeout) clearTimeout(this.syncTimeout);
@@ -331,76 +337,127 @@ export class NavbarComponent implements OnInit, OnDestroy {
     this.cdr.markForCheck();
     if (this.dropdownOpen) {
       this.mapsLoader.load().then((ready) => {
-        if (ready) {
-          setTimeout(() => {
+        if (!this.dropdownOpen) return;
+        setTimeout(() => {
+          if (ready && this.mapsLoader.canUseGoogle()) {
             this.initNavbarAutocomplete();
-          }, 50);
+          } else {
+            this.attachFreeNavbarAutocomplete();
+          }
+        }, 50);
+      }).catch(() => {
+        if (this.dropdownOpen) {
+          setTimeout(() => this.attachFreeNavbarAutocomplete(), 50);
         }
       });
+    } else {
+      this.stopPlacesWatcher?.();
+      this.freeAutocomplete?.destroy();
+      this.freeAutocomplete = null;
     }
   }
 
   initNavbarAutocomplete() {
     const searchInput = document.getElementById('location-search-input') as HTMLInputElement;
-    if (searchInput && (window as any).google?.maps?.places) {
-      const autocomplete = new google.maps.places.Autocomplete(searchInput, {
-        componentRestrictions: { country: 'in' }
-      });
-      autocomplete.addListener('place_changed', () => {
-        this.zone.run(() => {
-          const place = autocomplete.getPlace();
-          if (place.geometry) {
-            const address = place.formatted_address || place.name;
-            this.selectLocation(address, false);
-            this.searchQuery = '';
-            this.cdr.markForCheck();
-          } else if (place.name) {
-            // Fallback: geocode raw text entered by user
-            const query = place.name.trim();
+    if (!searchInput) return;
 
-            // Close dropdown immediately and show resolving state in navbar pill
-            this.dropdownOpen = false;
-            this.isDetecting = true;
-            this.detectingText = 'Resolving...';
-            this.cdr.markForCheck();
+    const originalPlaceholder = searchInput.placeholder || 'Enter city name or pin code...';
 
-            if ((window as any).google?.maps?.Geocoder) {
-              const geocoder = new google.maps.Geocoder();
-              geocoder.geocode({ address: query, componentRestrictions: { country: 'IN' } }, (results: any[], status: string) => {
-                this.zone.run(() => {
-                  this.isDetecting = false;
-                  this.detectingText = '';
-                  if (status === 'OK' && results[0]) {
-                    const address = results[0].formatted_address;
-                    this.selectLocation(address, false);
-                  } else {
-                    this.selectLocation(query, false);
-                  }
-                  this.searchQuery = '';
-                  this.cdr.markForCheck();
-                });
-              });
-            } else {
-              this.isDetecting = false;
-              this.detectingText = '';
-              this.selectLocation(query, false);
-              this.searchQuery = '';
-              this.cdr.markForCheck();
-            }
-          }
+    if (this.mapsLoader.canUseGoogle() && (window as any).google?.maps?.places?.Autocomplete) {
+      try {
+        const autocomplete = new google.maps.places.Autocomplete(searchInput, {
+          componentRestrictions: { country: 'in' }
         });
-      });
+        autocomplete.addListener('place_changed', () => {
+          this.zone.run(() => {
+            const place = autocomplete.getPlace();
+            if (place?.geometry?.location) {
+              const address = place.formatted_address || place.name;
+              const coords = { lat: place.geometry.location.lat(), lng: place.geometry.location.lng() };
+              this.locationService.setLocation(address, false, coords);
+              this.dropdownOpen = false;
+              this.searchQuery = '';
+              this.snackbar.show(`Location switched to ${address}`, 'success');
+              this.cdr.markForCheck();
+            } else if (place?.name) {
+              void this.resolveCustomLocationQuery(place.name);
+            }
+          });
+        });
+
+        this.stopPlacesWatcher?.();
+        this.stopPlacesWatcher = this.mapsLoader.watchPlacesInput(searchInput, originalPlaceholder, () => {
+          try {
+            google.maps.event.clearInstanceListeners(autocomplete);
+          } catch {
+            // Ignore
+          }
+          this.attachFreeNavbarAutocomplete(searchInput);
+        });
+        return;
+      } catch {
+        // Fall through to free autocomplete
+      }
     }
+
+    this.attachFreeNavbarAutocomplete(searchInput);
+  }
+
+  private attachFreeNavbarAutocomplete(searchInput?: HTMLInputElement | null): void {
+    const el = searchInput || (document.getElementById('location-search-input') as HTMLInputElement | null);
+    if (!el || !this.dropdownOpen) return;
+
+    this.freeAutocomplete?.destroy();
+    this.freeAutocomplete = this.freeAutocompleteService.attach(el, {
+      bias: () => this.locationService.getCoordinates() || undefined,
+      onSelect: (pred) => {
+        this.locationService.setLocation(pred.displayName, false, { lat: pred.lat, lng: pred.lng });
+        this.dropdownOpen = false;
+        this.freeAutocomplete?.destroy();
+        this.freeAutocomplete = null;
+        this.searchQuery = '';
+        this.snackbar.show(`Location switched to ${pred.displayName}`, 'success');
+        this.cdr.markForCheck();
+      }
+    });
+  }
+
+  private async resolveCustomLocationQuery(rawQuery: string): Promise<void> {
+    const query = (rawQuery || '').trim();
+    if (!query) return;
+
+    this.dropdownOpen = false;
+    this.isDetecting = true;
+    this.detectingText = 'Resolving...';
+    this.cdr.markForCheck();
+
+    const resolved = await this.locationService.forwardGeocode(query);
+    this.zone.run(() => {
+      this.isDetecting = false;
+      this.detectingText = '';
+      if (resolved) {
+        this.locationService.setLocation(resolved.address, false, { lat: resolved.lat, lng: resolved.lng });
+        this.snackbar.show(`Location switched to ${resolved.address}`, 'success');
+      } else {
+        this.selectLocation(query, false);
+      }
+      this.searchQuery = '';
+      this.cdr.markForCheck();
+    });
   }
 
   selectLocation(city: string, isEstimated: boolean = false) {
     this.locationService.setLocation(city, isEstimated);
     this.dropdownOpen = false;
+    this.freeAutocomplete?.destroy();
+    this.freeAutocomplete = null;
     this.snackbar.show(`Location switched to ${city}`, 'success');
   }
 
   selectCustomLocation() {
-    // Redundant since autocomplete handles place selection and enter key, keeping as no-op to avoid breaking HTML compilation
+    if (this.searchQuery?.trim()) {
+      void this.resolveCustomLocationQuery(this.searchQuery);
+    }
   }
 
   useCurrentLocation() {
@@ -416,10 +473,11 @@ export class NavbarComponent implements OnInit, OnDestroy {
         this.cdr.markForCheck();
 
         const address = await this.locationService.reverseGeocode(coords.lat, coords.lng);
+        const refined = this.locationService.refineDetectedCoordinates(address, coords);
         this.zone.run(() => {
           this.isDetecting = false;
           this.detectingText = '';
-          this.locationService.setLocation(address, false, coords);
+          this.locationService.setLocation(address, false, { lat: refined.lat, lng: refined.lng });
           const clean = this.locationService.cleanAddress(address);
           const displayAddress = clean.length > 20 ? clean.substring(0, 17) + '...' : clean;
           this.snackbar.show(`Location set to ${displayAddress}`, 'success');
@@ -463,6 +521,10 @@ export class NavbarComponent implements OnInit, OnDestroy {
       return `Location set to default (${this.activeLocation}). Click to set your exact location.`;
     }
     return `Location set to ${this.activeLocation}. Click to change.`;
+  }
+
+  get activeCoordinates(): { lat: number; lng: number } | null {
+    return this.locationService.getCoordinates();
   }
 
   truncateLocation(loc: string): string {

@@ -25,6 +25,13 @@ import { ThemeService } from '../../../../services/theme.service';
 import { FreeAidService } from '../../../../services/free-aid.service';
 import { PrintService } from '../../../../services/print.service';
 import { GoogleMapsLoaderService } from '../../../../services/google-maps-loader.service';
+import {
+  FreeMapEngineService,
+  FreeMapController,
+  FreeMarkerHandle,
+  ClusterPointItem
+} from '../../../../services/free-map-engine.service';
+import { Subscription } from 'rxjs';
 
 // Child Components
 import { FiltersPanelComponent } from '../filters-panel/filters-panel.component';
@@ -194,7 +201,8 @@ export class ResultsViewComponent implements OnInit, OnDestroy, OnChanges {
   // Free Aid Modal
   showFreeAidModal = false;
 
-  // Leaflet Map properties
+  // Map state (supports Google Maps primary + Free MapLibre/Leaflet fallback)
+  private freeMapEngine = inject(FreeMapEngineService);
   private map: any = null;
   private markers: any[] = [];
   private mapCenter: [number, number] = [28.6139, 77.2090]; // Delhi Default
@@ -202,6 +210,16 @@ export class ResultsViewComponent implements OnInit, OnDestroy, OnChanges {
   private openInfoWindow: any = null;
   private markersMap = new Map<string, any>();
   private infoWindowsMap = new Map<string, any>();
+
+  private freeMap: FreeMapController | null = null;
+  private freeUserMarker: FreeMarkerHandle | null = null;
+  private freeMarkersMap = new Map<string, FreeMarkerHandle>();
+  private freeClusterPoints: ClusterPointItem[] = [];
+  private fallbackSub: Subscription | null = null;
+  private stopMapWatcher: (() => void) | null = null;
+  private isDestroyed = false;
+  private isSwitchingToFree = false;
+
   highlightedResourceId: string | null = null;
   userGpsLat: number | null = null;
   userGpsLng: number | null = null;
@@ -341,6 +359,12 @@ export class ResultsViewComponent implements OnInit, OnDestroy, OnChanges {
     this.checkMobile();
     this.syncFiltersFromUrl();
 
+    this.fallbackSub = this.mapsLoader.fallbackTriggered$.subscribe(() => {
+      if (!this.isDestroyed && !this.freeMap && this.showMap) {
+        void this.switchToFreeMap();
+      }
+    });
+
     // Initialize user GPS coordinates and map center from URL or LocationService
     const queryParams = this.route.snapshot.queryParams;
     const serviceCoords = this.locationService.getCoordinates();
@@ -386,12 +410,26 @@ export class ResultsViewComponent implements OnInit, OnDestroy, OnChanges {
   }
 
   ngOnDestroy() {
+    this.isDestroyed = true;
     this.stopSpeaking();
+    this.fallbackSub?.unsubscribe();
+    this.stopMapWatcher?.();
     this.clearMapMarkers();
     if (this.mapThemeUnregister) {
       this.mapThemeUnregister();
     }
+    if (this.freeMap) {
+      this.freeMap.destroy();
+      this.freeMap = null;
+    }
     if (this.map) {
+      if ((window as any).google?.maps?.event) {
+        try {
+          google.maps.event.clearInstanceListeners(this.map);
+        } catch {
+          // Ignore
+        }
+      }
       this.map = null;
     }
     document.body.style.overflow = '';
@@ -1174,14 +1212,27 @@ export class ResultsViewComponent implements OnInit, OnDestroy, OnChanges {
     this.activeViewMode = mode;
     this.cdr.markForCheck();
     setTimeout(() => {
-      if (this.map && (!document.getElementById('google-map-container') || !document.body.contains(this.map.getDiv()))) {
+      const container = document.getElementById('google-map-container');
+      if (this.freeMap) {
+        if (!container) {
+          this.clearMapMarkers();
+          this.freeMap.destroy();
+          this.freeMap = null;
+        } else {
+          this.freeMap.resize();
+          this.freeMap.setCenter(this.mapCenter[0], this.mapCenter[1]);
+        }
+        return;
+      }
+
+      if (this.map && (!container || !document.body.contains(this.map.getDiv()))) {
         this.clearMapMarkers();
         this.map = null;
       }
-      if (this.map && window.hasOwnProperty('google')) {
+      if (this.map && this.mapsLoader.canUseGoogle()) {
         google.maps.event.trigger(this.map, 'resize');
         this.map.setCenter({ lat: this.mapCenter[0], lng: this.mapCenter[1] });
-      } else if (this.showMap && !this.map) {
+      } else if (this.showMap && !this.map && !this.freeMap) {
         this.initMap();
       }
     }, 100);
@@ -1207,6 +1258,7 @@ export class ResultsViewComponent implements OnInit, OnDestroy, OnChanges {
   }
 
   initMap() {
+    if (this.isDestroyed || !this.showMap) return;
     const mapEl = document.getElementById('google-map-container');
     if (!mapEl) {
       setTimeout(() => this.initMap(), 100);
@@ -1214,7 +1266,12 @@ export class ResultsViewComponent implements OnInit, OnDestroy, OnChanges {
     }
 
     this.mapsLoader.load().then((ready) => {
-      if (!ready) return;
+      if (this.isDestroyed) return;
+      if (!ready || !this.mapsLoader.canUseGoogle()) {
+        void this.initFreeMap(mapEl);
+        return;
+      }
+
       const latLng = { lat: this.mapCenter[0], lng: this.mapCenter[1] };
 
       if (this.map) {
@@ -1230,53 +1287,127 @@ export class ResultsViewComponent implements OnInit, OnDestroy, OnChanges {
             this.clearMapMarkers();
             this.map = null;
           }
-        } catch (e) {
+        } catch {
           this.clearMapMarkers();
           this.map = null;
         }
       }
 
-      this.map = new google.maps.Map(mapEl, {
-        center: latLng,
+      try {
+        this.map = new google.maps.Map(mapEl, {
+          center: latLng,
+          zoom: this.getZoomLevel(),
+          disableDefaultUI: this.isMobile,
+          zoomControl: !this.isMobile,
+          mapTypeControl: false,
+          scaleControl: true,
+          streetViewControl: false,
+          rotateControl: false,
+          fullscreenControl: false
+        });
+
+        this.stopMapWatcher?.();
+        this.stopMapWatcher = this.mapsLoader.watchMapContainer(mapEl, () => {
+          this.zone.run(() => void this.switchToFreeMap());
+        });
+
+        google.maps.event.addListenerOnce(this.map, 'idle', () => {
+          this.isMapReady = true;
+          this.cdr.markForCheck();
+        });
+
+        // 3-second fallback to prevent getting stuck in skeleton loader
+        setTimeout(() => {
+          if (!this.isMapReady) {
+            this.isMapReady = true;
+            this.cdr.markForCheck();
+          }
+        }, 3000);
+
+        this.mapThemeUnregister?.();
+        this.mapThemeUnregister = this.themeService.registerMap(this.map, () => this.isSatelliteView);
+
+        this.updateMapMarkers();
+        this.cdr.markForCheck();
+      } catch {
+        void this.switchToFreeMap();
+      }
+    }).catch(() => {
+      if (!this.isDestroyed) {
+        void this.initFreeMap(mapEl);
+      }
+    });
+  }
+
+  private async switchToFreeMap(): Promise<void> {
+    if (this.isSwitchingToFree || this.isDestroyed || this.freeMap) return;
+    this.isSwitchingToFree = true;
+    this.stopMapWatcher?.();
+    this.mapThemeUnregister?.();
+    this.clearMapMarkers();
+    this.map = null;
+    const mapEl = document.getElementById('google-map-container');
+    if (mapEl) {
+      await this.initFreeMap(mapEl);
+    } else {
+      this.isMapReady = true;
+      this.cdr.markForCheck();
+    }
+    this.isSwitchingToFree = false;
+  }
+
+  private async initFreeMap(mapEl: HTMLElement): Promise<void> {
+    if (this.isDestroyed) return;
+    if (this.freeMap) {
+      this.freeMap.setCenter(this.mapCenter[0], this.mapCenter[1], this.getZoomLevel());
+      this.updateMapMarkers();
+      this.isMapReady = true;
+      this.cdr.markForCheck();
+      return;
+    }
+
+    try {
+      this.freeMap = await this.freeMapEngine.createMap(mapEl, {
+        center: this.mapCenter,
         zoom: this.getZoomLevel(),
-        disableDefaultUI: this.isMobile,
-        zoomControl: !this.isMobile,
-        mapTypeControl: false,
-        scaleControl: true,
-        streetViewControl: false,
-        rotateControl: false,
-        fullscreenControl: false
+        isDark: this.themeService.isDarkMode(),
+        isSatellite: this.isSatelliteView,
+        showZoomControl: !this.isMobile
       });
 
-      google.maps.event.addListenerOnce(this.map, 'idle', () => {
+      if (this.isDestroyed) {
+        this.freeMap.destroy();
+        this.freeMap = null;
+        return;
+      }
+
+      this.mapThemeUnregister?.();
+      this.mapThemeUnregister = this.themeService.registerMap(this.freeMap, () => this.isSatelliteView);
+
+      this.freeMap.onReady(() => {
         this.isMapReady = true;
         this.cdr.markForCheck();
       });
 
-      // 3-second fallback to prevent getting stuck in skeleton loader if maps api fails or offline
       setTimeout(() => {
         if (!this.isMapReady) {
           this.isMapReady = true;
           this.cdr.markForCheck();
         }
-      }, 3000);
-
-      if (this.mapThemeUnregister) {
-        this.mapThemeUnregister();
-      }
-      this.mapThemeUnregister = this.themeService.registerMap(this.map, () => this.isSatelliteView);
+      }, 5800);
 
       this.updateMapMarkers();
       this.cdr.markForCheck();
-    }).catch(err => {
+    } catch (err) {
       this.isMapReady = true;
       this.cdr.markForCheck();
-      console.error('Google Maps script load failed', err);
-    });
+      console.error('Free map fallback failed to initialize', err);
+    }
   }
 
   setMapLayer() {
-    this.themeService.applyMapTheme(this.map, this.isSatelliteView);
+    const activeMap = this.freeMap || this.map;
+    this.themeService.applyMapTheme(activeMap, this.isSatelliteView);
   }
 
   toggleSatelliteView() {
@@ -1293,21 +1424,30 @@ export class ResultsViewComponent implements OnInit, OnDestroy, OnChanges {
   }
 
   clearMapMarkers() {
-    this.markers.forEach(m => m.setMap(null));
+    this.markers.forEach(m => {
+      try { m.setMap(null); } catch { }
+    });
     this.markers = [];
     this.markersMap.clear();
     this.infoWindowsMap.clear();
     if (this.userMarker) {
-      this.userMarker.setMap(null);
+      try { this.userMarker.setMap(null); } catch { }
       this.userMarker = null;
+    }
+
+    this.freeMarkersMap.forEach(m => m.remove());
+    this.freeMarkersMap.clear();
+    this.freeClusterPoints = [];
+    this.freeMap?.clearClusteredPoints();
+    if (this.freeUserMarker) {
+      this.freeUserMarker.remove();
+      this.freeUserMarker = null;
     }
   }
 
-  getMarkerIcon(type: string): any {
-    if (!window.hasOwnProperty('google')) return null;
-
-    let pinColor = '#a855f7';
-    let iconPath = '';
+  private getMarkerSvg(type: string): string {
+    let pinColor = '#9333ea';
+    let iconPath = `<path d="M12 6.2v4.5M12 13.2h.01" stroke="white" stroke-width="2" stroke-linecap="round" />`;
 
     if (type === 'User') {
       pinColor = '#10b981';
@@ -1321,21 +1461,22 @@ export class ResultsViewComponent implements OnInit, OnDestroy, OnChanges {
     } else if (type === 'Lawyer') {
       pinColor = '#d97706';
       iconPath = `<path d="M12 7.2a2 2 0 100 4 2 2 0 000-4zM6 16.2c0-2 3-3.5 6-3.5s6 1.5 6 3.5" stroke="white" stroke-width="1.2" fill="none" stroke-linecap="round" />`;
-    } else {
-      pinColor = '#9333ea';
-      iconPath = `<path d="M12 6.2v4.5M12 13.2h.01" stroke="white" stroke-width="2" stroke-linecap="round" />`;
     }
 
-    const svg = `
+    return `
       <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" width="34" height="34">
         <path fill="${pinColor}" stroke="#ffffff" stroke-width="1.5" d="M12 2C8.13 2 5 5.13 5 9c0 5.25 7 12 7 12s7-6.75 7-12c0-3.87-3.13-7-7-7z" />
         <circle cx="12" cy="9.2" r="5" fill="${pinColor}" />
         ${iconPath}
       </svg>
-    `;
+    `.trim();
+  }
 
+  getMarkerIcon(type: string): any {
+    if (!this.mapsLoader.canUseGoogle()) return null;
+    const svg = this.getMarkerSvg(type);
     return {
-      url: 'data:image/svg+xml;charset=UTF-8,' + encodeURIComponent(svg.trim()),
+      url: 'data:image/svg+xml;charset=UTF-8,' + encodeURIComponent(svg),
       scaledSize: new google.maps.Size(34, 34),
       anchor: new google.maps.Point(17, 34)
     };
@@ -1377,28 +1518,94 @@ export class ResultsViewComponent implements OnInit, OnDestroy, OnChanges {
     this.openInfoWindow = infoWindow;
   }
 
+  private getEffectiveUserCoords(): { lat: number; lng: number; isGpsUsed: boolean } {
+    let lat = this.mapCenter[0];
+    let lng = this.mapCenter[1];
+    let isGpsUsed = false;
+
+    if (this.userGpsLat !== null && this.userGpsLat !== undefined &&
+      this.userGpsLng !== null && this.userGpsLng !== undefined) {
+      const gpsToCenterDist = this.calculateDistance(
+        this.userGpsLat,
+        this.userGpsLng,
+        this.mapCenter[0],
+        this.mapCenter[1]
+      );
+      if (gpsToCenterDist <= 80) {
+        lat = this.userGpsLat;
+        lng = this.userGpsLng;
+        isGpsUsed = true;
+      }
+    }
+
+    return { lat, lng, isGpsUsed };
+  }
+
+  private buildMapItems(userLat: number, userLng: number): Map<string, { lat: number; lng: number; title: string; type: string; details: any }> {
+    const newItemsMap = new Map<string, { lat: number; lng: number; title: string; type: string; details: any }>();
+
+    if (this.activeResultsTab === 'roadmap' || this.activeResultsTab === 'nearby') {
+      (this.filteredResources || []).forEach(res => {
+        if (res && res.coordinates && typeof res.coordinates.lat === 'number' && typeof res.coordinates.lng === 'number') {
+          newItemsMap.set(res._id, {
+            lat: res.coordinates.lat,
+            lng: res.coordinates.lng,
+            title: res.name || 'Resource',
+            type: res.type,
+            details: res
+          });
+        }
+      });
+    }
+
+    if (this.activeResultsTab === 'lawyers') {
+      (this.filteredLawyers || []).forEach((lawyer, i) => {
+        if (lawyer) {
+          const offsetLat = (Math.sin(i) * 0.015) + 0.005;
+          const offsetLng = (Math.cos(i) * 0.015) - 0.005;
+          newItemsMap.set(lawyer._id, {
+            lat: userLat + offsetLat,
+            lng: userLng + offsetLng,
+            title: lawyer.name || 'Lawyer',
+            type: 'Lawyer',
+            details: lawyer
+          });
+        }
+      });
+    }
+
+    return newItemsMap;
+  }
+
+  private buildItemInfoContent(item: { type: string; details: any }): string {
+    if (item.type === 'Lawyer') {
+      const lawyer = item.details;
+      return this.buildInfoWindowContent({
+        title: lawyer.name || 'Lawyer',
+        tag: `Rating: ${lawyer.rating ? lawyer.rating + ' / 5.0' : 'N/A'}`,
+        tagColor: '#d97706',
+        subtitle: (lawyer.specializations && lawyer.specializations[0]) || '',
+        extra: `Consultation: ₹${lawyer.consultationFee || 0}`
+      });
+    }
+    const res = item.details;
+    return this.buildInfoWindowContent({
+      title: res.name || 'Resource',
+      tag: `${res.type || ''}${res.operatingHours ? ' · ' + res.operatingHours : ''}`,
+      tagColor: res.type === 'Court' ? '#2563eb' : res.type === 'GovernmentOffice' ? '#f97316' : '#9333ea',
+      address: res.address || ''
+    });
+  }
+
   updateMapMarkers() {
-    if (!this.map || !window.hasOwnProperty('google')) return;
+    if (this.freeMap) {
+      this.updateFreeMapMarkers();
+      return;
+    }
+    if (!this.map || !this.mapsLoader.canUseGoogle()) return;
 
     try {
-      let userLat = this.mapCenter[0];
-      let userLng = this.mapCenter[1];
-      let isGpsUsed = false;
-
-      if (this.userGpsLat !== null && this.userGpsLat !== undefined &&
-        this.userGpsLng !== null && this.userGpsLng !== undefined) {
-        const gpsToCenterDist = this.calculateDistance(
-          this.userGpsLat,
-          this.userGpsLng,
-          this.mapCenter[0],
-          this.mapCenter[1]
-        );
-        if (gpsToCenterDist <= 80) {
-          userLat = this.userGpsLat;
-          userLng = this.userGpsLng;
-          isGpsUsed = true;
-        }
-      }
+      const { lat: userLat, lng: userLng, isGpsUsed } = this.getEffectiveUserCoords();
 
       if (!this.userMarker) {
         this.userMarker = new google.maps.Marker({
@@ -1421,39 +1628,7 @@ export class ResultsViewComponent implements OnInit, OnDestroy, OnChanges {
         this.userMarker.setTitle(isGpsUsed ? 'Your Location' : (this.locationQuery || 'Search Center'));
       }
 
-      const newItemsMap = new Map<string, { lat: number; lng: number; title: string; type: string; details: any }>();
-
-      // Only map resources if the active tab is Guide (roadmap) or Nearby Help
-      if (this.activeResultsTab === 'roadmap' || this.activeResultsTab === 'nearby') {
-        (this.filteredResources || []).forEach(res => {
-          if (res && res.coordinates && typeof res.coordinates.lat === 'number' && typeof res.coordinates.lng === 'number') {
-            newItemsMap.set(res._id, {
-              lat: res.coordinates.lat,
-              lng: res.coordinates.lng,
-              title: res.name || 'Resource',
-              type: res.type,
-              details: res
-            });
-          }
-        });
-      }
-
-      // Only map lawyers if the active tab is Lawyers
-      if (this.activeResultsTab === 'lawyers') {
-        (this.filteredLawyers || []).forEach((lawyer, i) => {
-          if (lawyer) {
-            const offsetLat = (Math.sin(i) * 0.015) + 0.005;
-            const offsetLng = (Math.cos(i) * 0.015) - 0.005;
-            newItemsMap.set(lawyer._id, {
-              lat: userLat + offsetLat,
-              lng: userLng + offsetLng,
-              title: lawyer.name || 'Lawyer',
-              type: 'Lawyer',
-              details: lawyer
-            });
-          }
-        });
-      }
+      const newItemsMap = this.buildMapItems(userLat, userLng);
 
       this.markersMap.forEach((marker, id) => {
         if (!newItemsMap.has(id)) {
@@ -1476,26 +1651,7 @@ export class ResultsViewComponent implements OnInit, OnDestroy, OnChanges {
             icon: this.getMarkerIcon(item.type)
           });
 
-          let infoContent = '';
-          if (item.type === 'Lawyer') {
-            const lawyer = item.details;
-            infoContent = this.buildInfoWindowContent({
-              title: lawyer.name || 'Lawyer',
-              tag: `Rating: ${lawyer.rating ? lawyer.rating + ' / 5.0' : 'N/A'}`,
-              tagColor: '#d97706',
-              subtitle: (lawyer.specializations && lawyer.specializations[0]) || '',
-              extra: `Consultation: ₹${lawyer.consultationFee || 0}`
-            });
-          } else {
-            const res = item.details;
-            infoContent = this.buildInfoWindowContent({
-              title: res.name || 'Resource',
-              tag: `${res.type || ''}${res.operatingHours ? ' · ' + res.operatingHours : ''}`,
-              tagColor: res.type === 'Court' ? '#2563eb' : res.type === 'GovernmentOffice' ? '#f97316' : '#9333ea',
-              address: res.address || ''
-            });
-          }
-
+          const infoContent = this.buildItemInfoContent(item);
           const infoWindow = new google.maps.InfoWindow({ content: infoContent, disableAutoPan: false });
           marker.addListener('click', () => {
             this.openMarkerPopup(infoWindow, marker);
@@ -1512,6 +1668,95 @@ export class ResultsViewComponent implements OnInit, OnDestroy, OnChanges {
       this.fitAllMarkers();
     } catch (err) {
       console.error('Error executing updateMapMarkers():', err);
+    }
+  }
+
+  private updateFreeMapMarkers(): void {
+    if (!this.freeMap) return;
+    try {
+      const { lat: userLat, lng: userLng, isGpsUsed } = this.getEffectiveUserCoords();
+
+      if (!this.freeUserMarker) {
+        const userPopup = this.buildInfoWindowContent({
+          title: isGpsUsed ? 'Your Location' : (this.locationQuery || 'Search Center'),
+          tag: isGpsUsed ? 'You are here' : 'Search Center',
+          tagColor: '#10b981'
+        });
+        this.freeUserMarker = this.freeMap.addMarker({
+          lat: userLat,
+          lng: userLng,
+          title: isGpsUsed ? 'Your Location' : (this.locationQuery || 'Search Center'),
+          html: this.getMarkerSvg('User'),
+          iconSize: [34, 34],
+          iconAnchor: [17, 34],
+          zIndex: 999,
+          popupHtml: userPopup,
+          openPopupOnHover: true
+        });
+      } else {
+        this.freeUserMarker.setPosition(userLat, userLng);
+      }
+
+      const newItemsMap = this.buildMapItems(userLat, userLng);
+      const useClustering = newItemsMap.size > 30;
+
+      if (useClustering) {
+        // Dense results (> 30): render via MapLibre 60fps GPU GeoJSON clustering
+        this.freeMarkersMap.forEach(marker => marker.remove());
+        this.freeMarkersMap.clear();
+
+        const clusterItems: ClusterPointItem[] = [];
+        newItemsMap.forEach((item, id) => {
+          clusterItems.push({
+            id,
+            lat: item.lat,
+            lng: item.lng,
+            color: this.getTypePinColor(item.type),
+            title: item.title,
+            popupHtml: this.buildItemInfoContent(item),
+            category: item.type
+          });
+        });
+        this.freeClusterPoints = clusterItems;
+        this.freeMap.setClusteredPoints(clusterItems, (pt) => {
+          this.zone.run(() => this.scrollToResourceCard(pt.id));
+        });
+      } else {
+        // Focused results (<= 30): individual rich SVG markers with hover popup & bounce animation
+        this.freeClusterPoints = [];
+        this.freeMap.clearClusteredPoints();
+
+        this.freeMarkersMap.forEach((marker, id) => {
+          if (!newItemsMap.has(id)) {
+            marker.remove();
+            this.freeMarkersMap.delete(id);
+          }
+        });
+
+        newItemsMap.forEach((item, id) => {
+          if (!this.freeMarkersMap.has(id)) {
+            const infoContent = this.buildItemInfoContent(item);
+            const handle = this.freeMap!.addMarker({
+              lat: item.lat,
+              lng: item.lng,
+              title: item.title,
+              html: this.getMarkerSvg(item.type),
+              iconSize: [34, 34],
+              iconAnchor: [17, 34],
+              popupHtml: infoContent,
+              openPopupOnHover: true,
+              onClick: () => {
+                this.zone.run(() => this.scrollToResourceCard(id));
+              }
+            });
+            this.freeMarkersMap.set(id, handle);
+          }
+        });
+      }
+
+      this.fitAllMarkers();
+    } catch (err) {
+      console.error('Error updating free map markers:', err);
     }
   }
 
@@ -1534,8 +1779,32 @@ export class ResultsViewComponent implements OnInit, OnDestroy, OnChanges {
     }, 3000);
   }
 
+  private getTypePinColor(type: string): string {
+    if (type === 'User') return '#10b981';
+    if (type === 'Court') return '#2563eb';
+    if (type === 'GovernmentOffice' || type === 'PoliceStation') return '#f97316';
+    if (type === 'Lawyer') return '#d97706';
+    return '#9333ea';
+  }
+
   highlightResource(id: string) {
-    if (!this.map || !window.hasOwnProperty('google')) return;
+    if (this.freeMap) {
+      const handle = this.freeMarkersMap.get(id);
+      if (handle) {
+        const pos = handle.getPosition();
+        this.freeMap.panTo(pos.lat, pos.lng);
+        handle.bounce();
+        handle.openPopup();
+        return;
+      }
+      const clusterMatch = this.freeClusterPoints.find((p) => p.id === id);
+      if (clusterMatch) {
+        this.freeMap.panTo(clusterMatch.lat, clusterMatch.lng, 14);
+      }
+      return;
+    }
+
+    if (!this.map || !this.mapsLoader.canUseGoogle()) return;
 
     const marker = this.markersMap.get(id);
     const infoWindow = this.infoWindowsMap.get(id);
@@ -1554,23 +1823,24 @@ export class ResultsViewComponent implements OnInit, OnDestroy, OnChanges {
   clearHighlightResource(id: string) { }
 
   fitAllMarkers() {
-    if (!this.map || !window.hasOwnProperty('google')) return;
-    let userLat = this.mapCenter[0];
-    let userLng = this.mapCenter[1];
+    const { lat: userLat, lng: userLng } = this.getEffectiveUserCoords();
 
-    if (this.userGpsLat !== null && this.userGpsLat !== undefined &&
-      this.userGpsLng !== null && this.userGpsLng !== undefined) {
-      const gpsToCenterDist = this.calculateDistance(
-        this.userGpsLat,
-        this.userGpsLng,
-        this.mapCenter[0],
-        this.mapCenter[1]
-      );
-      if (gpsToCenterDist <= 80) {
-        userLat = this.userGpsLat;
-        userLng = this.userGpsLng;
+    if (this.freeMap) {
+      const points: Array<{ lat: number; lng: number }> = [{ lat: userLat, lng: userLng }];
+      if (this.freeClusterPoints.length > 0) {
+        this.freeClusterPoints.forEach((p) => points.push({ lat: p.lat, lng: p.lng }));
+      } else {
+        this.freeMarkersMap.forEach((m) => points.push(m.getPosition()));
       }
+      if (points.length > 2) {
+        this.freeMap.fitBounds(points, { top: 60, right: 24, bottom: 24, left: 24 }, 14);
+      } else {
+        this.freeMap.setCenter(userLat, userLng, 14);
+      }
+      return;
     }
+
+    if (!this.map || !this.mapsLoader.canUseGoogle()) return;
 
     const bounds = new google.maps.LatLngBounds();
     bounds.extend({ lat: userLat, lng: userLng });
@@ -1584,24 +1854,14 @@ export class ResultsViewComponent implements OnInit, OnDestroy, OnChanges {
   }
 
   recenterMap() {
-    if (!this.map || !window.hasOwnProperty('google')) return;
-    let userLat = this.mapCenter[0];
-    let userLng = this.mapCenter[1];
+    const { lat: userLat, lng: userLng } = this.getEffectiveUserCoords();
 
-    if (this.userGpsLat !== null && this.userGpsLat !== undefined &&
-      this.userGpsLng !== null && this.userGpsLng !== undefined) {
-      const gpsToCenterDist = this.calculateDistance(
-        this.userGpsLat,
-        this.userGpsLng,
-        this.mapCenter[0],
-        this.mapCenter[1]
-      );
-      if (gpsToCenterDist <= 80) {
-        userLat = this.userGpsLat;
-        userLng = this.userGpsLng;
-      }
+    if (this.freeMap) {
+      this.freeMap.panTo(userLat, userLng, 14);
+      return;
     }
 
+    if (!this.map || !this.mapsLoader.canUseGoogle()) return;
     this.map.panTo({ lat: userLat, lng: userLng });
     this.map.setZoom(14);
   }

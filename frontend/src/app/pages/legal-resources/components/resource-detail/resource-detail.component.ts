@@ -22,6 +22,9 @@ import { ModerationReportService } from '../../../../services/moderation-report.
 import { ScrollService } from '../../../../services/scroll.service';
 import { InteractionService } from '../../../../services/interaction.service';
 import { UniversalBookmarkService } from '../../../../services/universal-bookmark.service';
+import { GoogleMapsLoaderService } from '../../../../services/google-maps-loader.service';
+import { GeocodingService } from '../../../../services/geocoding.service';
+import { MiniMapComponent } from '../../../../components/mini-map/mini-map.component';
 import {
   LegalResourceDetail,
   DocumentChecklistItem,
@@ -47,7 +50,8 @@ import {
     InteractiveLikeComponent,
     ReportTriggerComponent,
     QrModalComponent,
-    ShareMenuComponent
+    ShareMenuComponent,
+    MiniMapComponent
   ],
   templateUrl: './resource-detail.component.html',
   styleUrls: ['./resource-detail.component.scss'],
@@ -63,6 +67,8 @@ export class ResourceDetailComponent implements OnInit, AfterViewInit, OnDestroy
   private scrollService = inject(ScrollService);
   private interactionService = inject(InteractionService);
   private bookmarkService = inject(UniversalBookmarkService);
+  private mapsLoader = inject(GoogleMapsLoaderService);
+  private geocoding = inject(GeocodingService);
 
   // Dynamic Navbar Height synchronization for mobile & desktop
   navbarHeight = 68;
@@ -96,6 +102,10 @@ export class ResourceDetailComponent implements OnInit, AfterViewInit, OnDestroy
   // Cached template bindings
   sanitizedMapUrl: SafeResourceUrl | null = null;
   isMapLoaded = false;
+  useFreeMiniMap = false;
+  resolvedCoords: { lat: number; lng: number } | null = null;
+  private iframeFallbackTimer: ReturnType<typeof setTimeout> | null = null;
+  private isDestroyed = false;
   facilityChips: FacilityChip[] = [];
   verificationBadge: VerificationBadge | null = null;
 
@@ -120,6 +130,15 @@ export class ResourceDetailComponent implements OnInit, AfterViewInit, OnDestroy
       .subscribe(dir => {
         this.isBottomNavVisible = dir === 'up';
         this.cdr.markForCheck();
+      });
+
+    // Switch mini-map seamlessly to free engine if Google Maps fails globally
+    this.mapsLoader.fallbackTriggered$
+      .pipe(takeUntilDestroyed(this.destroyRef))
+      .subscribe(() => {
+        if (!this.useFreeMiniMap) {
+          this.activateFreeMiniMap();
+        }
       });
 
     // Reactive route parameter listener (re-loads resource when navigating between nearby resources)
@@ -162,7 +181,12 @@ export class ResourceDetailComponent implements OnInit, AfterViewInit, OnDestroy
   }
 
   ngOnDestroy(): void {
+    this.isDestroyed = true;
     this.navResizeObserver?.disconnect();
+    if (this.iframeFallbackTimer) {
+      clearTimeout(this.iframeFallbackTimer);
+      this.iframeFallbackTimer = null;
+    }
     if (typeof document !== 'undefined') {
       document.body.classList.remove('overflow-hidden');
     }
@@ -365,20 +389,98 @@ export class ResourceDetailComponent implements OnInit, AfterViewInit, OnDestroy
     this.verificationBadge = this.computeVerificationFreshness();
   }
 
-  // Map URL
+  // Map URL (Google Maps Embed when configured & healthy, seamless MapLibre/Leaflet mini-map otherwise)
   private buildMapUrl(): void {
     if (!this.resource) return;
-    let query: string;
-    if (this.resource.coordinates?.lat && this.resource.coordinates?.lng) {
-      query = `${this.resource.coordinates.lat},${this.resource.coordinates.lng}`;
-    } else {
-      query = encodeURIComponent(`${this.resource?.address || ''}, ${this.resource?.city || ''}, ${this.resource?.state || ''}`.trim());
+
+    if (this.iframeFallbackTimer) {
+      clearTimeout(this.iframeFallbackTimer);
+      this.iframeFallbackTimer = null;
     }
-    const url = `https://maps.google.com/maps?q=${query}&hl=en&z=16&output=embed`;
-    this.sanitizedMapUrl = this.sanitizer.bypassSecurityTrustResourceUrl(url);
+
+    const lat = Number(this.resource.coordinates?.lat);
+    const lng = Number(this.resource.coordinates?.lng);
+    if (Number.isFinite(lat) && Number.isFinite(lng) && lat !== 0 && lng !== 0) {
+      this.resolvedCoords = { lat, lng };
+    } else {
+      this.resolvedCoords = null;
+    }
+
+    if (this.mapsLoader.shouldUseFallback() && this.mapsLoader.status() === 'failed') {
+      this.activateFreeMiniMap();
+      return;
+    }
+
+    // Hold loading shimmer until authoritative backend/SDK provider check resolves — never flash a broken Google iframe
+    this.useFreeMiniMap = false;
+    this.sanitizedMapUrl = null;
+    this.isMapLoaded = false;
+
+    void this.mapsLoader.load().then(ok => {
+      if (this.isDestroyed) return;
+      if (!ok || !this.mapsLoader.canUseGoogle()) {
+        if (!this.useFreeMiniMap) {
+          this.activateFreeMiniMap();
+        }
+        return;
+      }
+
+      const query = this.resolvedCoords
+        ? `${this.resolvedCoords.lat},${this.resolvedCoords.lng}`
+        : encodeURIComponent(`${this.resource?.address || ''}, ${this.resource?.city || ''}, ${this.resource?.state || ''}`.trim());
+      const apiKey = this.mapsLoader.getApiKey();
+      const url = apiKey
+        ? `https://www.google.com/maps/embed/v1/place?key=${encodeURIComponent(apiKey)}&q=${query}&zoom=16`
+        : `https://maps.google.com/maps?q=${query}&hl=en&z=16&output=embed`;
+      this.sanitizedMapUrl = this.sanitizer.bypassSecurityTrustResourceUrl(url);
+      this.cdr.markForCheck();
+
+      this.iframeFallbackTimer = setTimeout(() => {
+        if (!this.isDestroyed && !this.isMapLoaded && !this.useFreeMiniMap) {
+          this.activateFreeMiniMap();
+        }
+      }, 5500);
+    });
+  }
+
+  private activateFreeMiniMap(): void {
+    if (this.iframeFallbackTimer) {
+      clearTimeout(this.iframeFallbackTimer);
+      this.iframeFallbackTimer = null;
+    }
+    this.useFreeMiniMap = true;
+    this.sanitizedMapUrl = null;
+    this.isMapLoaded = false;
+
+    if (!this.resolvedCoords && this.resource) {
+      void this.resolveCoordinatesForMiniMap();
+    }
+    this.cdr.markForCheck();
+  }
+
+  private async resolveCoordinatesForMiniMap(): Promise<void> {
+    if (!this.resource) return;
+    const query = [this.resource.name, this.resource.address, this.resource.city, this.resource.state]
+      .filter(Boolean)
+      .join(', ');
+    try {
+      const match = await this.geocoding.forwardGeocode(query || `${this.resource.city || ''} ${this.resource.state || 'Delhi'}`);
+      if (match) {
+        this.resolvedCoords = { lat: match.lat, lng: match.lng };
+      } else {
+        this.resolvedCoords = { lat: 28.6139, lng: 77.2090 };
+      }
+    } catch {
+      this.resolvedCoords = { lat: 28.6139, lng: 77.2090 };
+    }
+    this.cdr.markForCheck();
   }
 
   onMapLoad(): void {
+    if (this.iframeFallbackTimer) {
+      clearTimeout(this.iframeFallbackTimer);
+      this.iframeFallbackTimer = null;
+    }
     this.isMapLoaded = true;
     this.cdr.markForCheck();
   }
@@ -496,7 +598,9 @@ export class ResourceDetailComponent implements OnInit, AfterViewInit, OnDestroy
   get shareText(): string {
     if (!this.resource) return '';
     const phone = this.resource.contactNumber?.[0] || 'N/A';
-    return `🏛️ ${this.resource.name}\n📍 ${this.resource.address}, ${this.resource.city || ''}, ${this.resource.state || ''}\n📞 Phone: ${phone}\n🕒 Hours: ${this.resource.operatingHours || '10:00 AM - 5:00 PM'}`;
+    const cityState = [this.resource.city, this.resource.state].filter(Boolean).join(', ');
+    const fullAddress = [this.resource.address, cityState].filter(Boolean).join(', ');
+    return `${this.resource.name}\nAddress: ${fullAddress}\nPhone: ${phone}\nHours: ${this.resource.operatingHours || '10:00 AM - 5:00 PM'}`;
   }
 
   shareResource(): void {

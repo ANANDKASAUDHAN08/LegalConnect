@@ -3,6 +3,7 @@ export const environment = {
   authApiUrl: '', // In development, relative paths route through proxy.conf.json
   nodeApiUrl: '',
   adminPortalUrl: 'http://localhost:4300',
+  googleMapsApiKey: '', // Resolved dynamically from backend /api/legal/maps/config when GOOGLE_MAPS_ENABLED=true
   firebase: {
     apiKey: "AIzaSyAbT7gkJLThxS6OwKp7X98E5ehfpQnBRPY",
     authDomain: "legalconnect-501109.web.app",

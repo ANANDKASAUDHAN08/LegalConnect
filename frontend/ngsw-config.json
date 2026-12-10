@@ -41,6 +41,18 @@
       }
     },
     {
+      "name": "maps-api",
+      "urls": [
+        "/api/legal/maps/**"
+      ],
+      "cacheConfig": {
+        "maxSize": 15,
+        "maxAge": "1h",
+        "timeout": "3s",
+        "strategy": "freshness"
+      }
+    },
+    {
       "name": "legal-api",
       "urls": [
         "/api/legal/**",

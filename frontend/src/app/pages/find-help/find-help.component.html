@@ -203,9 +203,13 @@
     (submitted)="onSuggestionSubmitted($event)">
   </app-suggest-resource-modal>
 
-  <!-- Location Map Modal -->
-  <app-location-map-modal *ngIf="showMapModal" [initialCity]="locationQuery"
-    (locationConfirmed)="onMapLocationConfirmed($event)" (closed)="closeMapModal()">
+  <!-- Location Map Modal (deferred chunk until user opens location picker) -->
+  @defer (when showMapModal) {
+  @if (showMapModal) {
+  <app-location-map-modal [initialCity]="locationQuery" (locationConfirmed)="onMapLocationConfirmed($event)"
+    (closed)="closeMapModal()">
   </app-location-map-modal>
+  }
+  }
 
 </div>

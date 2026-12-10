@@ -234,3 +234,7 @@
     opacity: 0;
   }
 }
+
+:host ::ng-deep .lc-leaflet-dark-tiles .leaflet-tile-pane {
+  filter: invert(100%) hue-rotate(180deg) brightness(95%) contrast(90%);
+}

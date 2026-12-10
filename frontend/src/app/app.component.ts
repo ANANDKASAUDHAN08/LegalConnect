@@ -1,4 +1,6 @@
-import { Component, HostListener } from '@angular/core';
+import { Component, HostListener, AfterViewInit, inject, PLATFORM_ID, DestroyRef } from '@angular/core';
+import { isPlatformBrowser } from '@angular/common';
+import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { RouterOutlet, ChildrenOutletContexts } from '@angular/router';
 import { NavbarComponent } from './components/navbar/navbar.component';
 import { FooterComponent } from './components/footer/footer.component';
@@ -19,6 +21,8 @@ import { AuthService } from './services/auth.service';
 import { SeoService } from './services/seo.service';
 import { PrintService } from './services/print.service';
 import { HeartbeatService } from './services/heartbeat.service';
+import { GoogleMapsLoaderService } from './services/google-maps-loader.service';
+import { FreeMapEngineService } from './services/free-map-engine.service';
 import { routeTransitionAnimation } from './core/animations/route.animations';
 
 @Component({
@@ -44,8 +48,13 @@ import { routeTransitionAnimation } from './core/animations/route.animations';
   styleUrls: ['./app.component.scss'],
   animations: [routeTransitionAnimation]
 })
-export class AppComponent {
+export class AppComponent implements AfterViewInit {
   title = 'LegalConnect';
+  private readonly platformId = inject(PLATFORM_ID);
+  private readonly destroyRef = inject(DestroyRef);
+  private readonly mapsLoader = inject(GoogleMapsLoaderService);
+  private readonly freeMapEngine = inject(FreeMapEngineService);
+
   constructor(
     private themeService: ThemeService,
     private settingsService: SettingsService,
@@ -57,6 +66,24 @@ export class AppComponent {
   ) {
     // Auth session is hydrated by APP_INITIALIZER (checkSession)
     // HeartbeatService keeps cloud containers warm while active
+  }
+
+  ngAfterViewInit(): void {
+    if (!isPlatformBrowser(this.platformId)) return;
+
+    this.mapsLoader.fallbackTriggered$
+      .pipe(takeUntilDestroyed(this.destroyRef))
+      .subscribe(() => {
+        this.freeMapEngine.scheduleIdlePrewarm(this.themeService.isDarkMode());
+      });
+
+    void this.mapsLoader.bootstrap().then((cfg) => {
+      if (this.mapsLoader.shouldUseFallback() || cfg?.provider !== 'google') {
+        this.freeMapEngine.scheduleIdlePrewarm(this.themeService.isDarkMode());
+      } else {
+        this.mapsLoader.scheduleBackgroundHealthProbe();
+      }
+    });
   }
 
   /** Intercept native Ctrl+P / Cmd+P keyboard shortcuts globally for official print output */

@@ -358,7 +358,7 @@ export class FindHelpComponent implements OnInit, OnDestroy, AfterViewInit {
     // Deprecated in favor of the clean modular search bar locations confirmation, no-op
   }
 
-  triggerSearch(lat?: number, lng?: number) {
+  async triggerSearch(lat?: number, lng?: number) {
     const query = this.locationQuery.trim();
     if (!query) {
       this.locationQuery = 'New Delhi';
@@ -371,21 +371,21 @@ export class FindHelpComponent implements OnInit, OnDestroy, AfterViewInit {
       return;
     }
 
-    if ((window as any).google?.maps?.Geocoder) {
-      const geocoder = new google.maps.Geocoder();
-      geocoder.geocode({ address: query, componentRestrictions: { country: 'IN' } }, (results: any[], status: string) => {
-        this.zone.run(() => {
-          if (status === 'OK' && results[0]) {
-            this.locationQuery = results[0].formatted_address;
-            this.locationService.setLocation(this.locationQuery, false, lat && lng ? { lat, lng } : null);
-          }
-          this.executeSearch(lat, lng);
-        });
-      });
-    } else {
-      this.locationService.setLocation(this.locationQuery, false, lat && lng ? { lat, lng } : null);
-      this.executeSearch(lat, lng);
-    }
+    const resolved = await this.locationService.forwardGeocode(query);
+    this.zone.run(() => {
+      if (resolved) {
+        this.locationQuery = resolved.address;
+        this.locationService.setLocation(
+          this.locationQuery,
+          false,
+          lat && lng ? { lat, lng } : { lat: resolved.lat, lng: resolved.lng }
+        );
+        this.executeSearch(lat ?? resolved.lat, lng ?? resolved.lng);
+      } else {
+        this.locationService.setLocation(this.locationQuery, false, lat && lng ? { lat, lng } : null);
+        this.executeSearch(lat, lng);
+      }
+    });
   }
 
   private executeSearch(lat?: number, lng?: number) {
@@ -446,30 +446,15 @@ export class FindHelpComponent implements OnInit, OnDestroy, AfterViewInit {
     if (navigator.geolocation) {
       navigator.geolocation.getCurrentPosition(
         (pos) => {
-          this.zone.run(() => {
-            const lat = pos.coords.latitude;
-            const lng = pos.coords.longitude;
-
-            if ((window as any).google?.maps?.Geocoder) {
-              const geocoder = new google.maps.Geocoder();
-              geocoder.geocode({ location: { lat, lng } }, (results: any[], status: string) => {
-                this.zone.run(() => {
-                  if (status === 'OK' && results[0]) {
-                    this.locationQuery = results[0].formatted_address;
-                  } else {
-                    this.locationQuery = 'New Delhi';
-                  }
-                  this.locationService.setLocation(this.locationQuery, false, { lat, lng });
-                  this.triggerSearch(lat, lng);
-                  this.cdr.markForCheck();
-                });
-              });
-            } else {
-              this.locationQuery = 'New Delhi';
+          const lat = pos.coords.latitude;
+          const lng = pos.coords.longitude;
+          void this.locationService.reverseGeocode(lat, lng).then((address) => {
+            this.zone.run(() => {
+              this.locationQuery = address || 'New Delhi';
               this.locationService.setLocation(this.locationQuery, false, { lat, lng });
-              this.triggerSearch(lat, lng);
+              void this.triggerSearch(lat, lng);
               this.cdr.markForCheck();
-            }
+            });
           });
         },
         (err) => {

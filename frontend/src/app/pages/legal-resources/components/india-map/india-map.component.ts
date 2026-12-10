@@ -13,10 +13,12 @@ import {
   ViewChild,
   Inject,
   PLATFORM_ID,
-  effect
+  effect,
+  inject
 } from '@angular/core';
 import { isPlatformBrowser, CommonModule } from '@angular/common';
 import { IconComponent } from '../../../../components/icon';
+import { IconService } from '../../../../components/icon/icon.service';
 import { ThemeService } from '../../../../services/theme.service';
 import { TooltipDirective } from '../../../../directives/tooltip.directive';
 import * as L from 'leaflet';
@@ -107,6 +109,7 @@ export class IndiaMapComponent implements AfterViewInit, OnChanges, OnDestroy {
   // Default Pan-India View
   private readonly INDIA_CENTER: [number, number] = [21.5, 78.9];
   private readonly DEFAULT_ZOOM = 4.8;
+  private readonly iconService = inject(IconService);
 
   constructor(
     private cdr: ChangeDetectorRef,
@@ -221,31 +224,40 @@ export class IndiaMapComponent implements AfterViewInit, OnChanges, OnDestroy {
       }
     });
 
-    let tileUrl = '';
-    let subdomains: string | string[] = 'abcd';
+    let tileUrl = 'https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png';
+    let subdomains: string | string[] = 'abc';
     let maxZoom = 19;
-    let attribution = '';
+    let attribution = '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors';
 
+    const container = this.map.getContainer();
+    container.classList.toggle('lc-leaflet-dark-tiles', this.activeTileTheme === 'dark');
     if (this.activeTileTheme === 'dark') {
-      tileUrl = 'https://{s}.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}{r}.png';
-      subdomains = 'abcd';
-      attribution = '&copy; <a href="https://carto.com/">CARTO</a> &copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>';
-    } else if (this.activeTileTheme === 'light') {
-      tileUrl = 'https://{s}.basemaps.cartocdn.com/rastertiles/voyager/{z}/{x}/{y}{r}.png';
-      subdomains = 'abcd';
-      attribution = '&copy; <a href="https://carto.com/">CARTO</a> &copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>';
-    } else {
-      // Standard OpenStreetMap (OSM only supports a, b, c subdomains)
       tileUrl = 'https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png';
-      subdomains = 'abc';
-      attribution = '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors';
+    } else if (this.activeTileTheme === 'light') {
+      tileUrl = 'https://{s}.tile.openstreetmap.fr/hot/{z}/{x}/{y}.png';
+      attribution = '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors, HOT';
     }
+
+    let tileErrorCount = 0;
+    let switchedToOsm = false;
 
     this.tileLayer = L.tileLayer(tileUrl, {
       maxZoom,
       subdomains,
       attribution
     }).addTo(this.map);
+
+    if (this.activeTileTheme === 'light') {
+      this.tileLayer.on('tileerror', () => {
+        tileErrorCount++;
+        if (!switchedToOsm && tileErrorCount >= 4) {
+          switchedToOsm = true;
+          this.activeTileTheme = 'osm';
+          this.updateTileLayer();
+          this.cdr.markForCheck();
+        }
+      });
+    }
 
     this.invalidateSize();
   }
@@ -362,39 +374,17 @@ export class IndiaMapComponent implements AfterViewInit, OnChanges, OnDestroy {
   /** Create custom SVG marker HTML string */
   private createMarkerHtml(res: any): string {
     const type = res.type || 'LegalAid';
-    let color = '#4f46e5'; // Indigo
-    let iconSvg = '';
-
-    switch (type) {
-      case 'Court':
-        color = '#8b5cf6'; // Purple
-        iconSvg = `<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><line x1="3" y1="22" x2="21" y2="22"></line><line x1="6" y1="18" x2="6" y2="11"></line><line x1="10" y1="18" x2="10" y2="11"></line><line x1="14" y1="18" x2="14" y2="11"></line><line x1="18" y1="18" x2="18" y2="11"></line><polygon points="12 2 20 7 4 7"></polygon></svg>`;
-        break;
-      case 'LegalAid':
-        color = '#4f46e5'; // Indigo
-        iconSvg = `<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"></path></svg>`;
-        break;
-      case 'PoliceStation':
-        color = '#f43f5e'; // Rose
-        iconSvg = `<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"></path></svg>`;
-        break;
-      case 'GovernmentOffice':
-        color = '#f59e0b'; // Amber
-        iconSvg = `<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><rect x="4" y="2" width="16" height="20" rx="2" ry="2"></rect><line x1="9" y1="22" x2="9" y2="22.01"></line><line x1="15" y1="22" x2="15" y2="22.01"></line><line x1="9" y1="6" x2="9" y2="6.01"></line><line x1="15" y1="6" x2="15" y2="6.01"></line><line x1="9" y1="10" x2="9" y2="10.01"></line><line x1="15" y1="10" x2="15" y2="10.01"></line><line x1="9" y1="14" x2="9" y2="14.01"></line><line x1="15" y1="14" x2="15" y2="14.01"></line><line x1="9" y1="18" x2="9" y2="18.01"></line><line x1="15" y1="18" x2="15" y2="18.01"></line></svg>`;
-        break;
-      case 'LokAdalat':
-      case 'MediationCenter':
-        color = '#10b981'; // Emerald
-        iconSvg = `<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="m16 16 3-8 3 8c-.87.65-1.92 1-3 1s-2.13-.35-3-1Z"></path><path d="m2 16 3-8 3 8c-.87.65-1.92 1-3 1s-2.13-.35-3-1Z"></path><path d="M7 21h10"></path><path d="M12 3v18"></path><path d="M3 7h2c2 0 5-1 7-2 2 1 5 2 7 2h2"></path></svg>`;
-        break;
-      case 'Notary':
-        color = '#0284c7'; // Sky
-        iconSvg = `<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"></path><polyline points="14 2 14 8 20 8"></polyline><line x1="16" y1="13" x2="8" y2="13"></line><line x1="16" y1="17" x2="8" y2="17"></line><polyline points="10 9 9 9 8 9"></polyline></svg>`;
-        break;
-      default:
-        color = '#6366f1';
-        iconSvg = `<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"></circle><polygon points="12 8 8 12 12 16 16 12 12 8"></polygon></svg>`;
-    }
+    const markerStyleMap: Record<string, { color: string; icon: string }> = {
+      Court: { color: '#8b5cf6', icon: 'landmark' },
+      LegalAid: { color: '#4f46e5', icon: 'shield' },
+      PoliceStation: { color: '#f43f5e', icon: 'shield' },
+      GovernmentOffice: { color: '#f59e0b', icon: 'building' },
+      LokAdalat: { color: '#10b981', icon: 'scale' },
+      MediationCenter: { color: '#10b981', icon: 'scale' },
+      Notary: { color: '#0284c7', icon: 'file-text' }
+    };
+    const { color, icon } = markerStyleMap[type] ?? { color: '#6366f1', icon: 'compass' };
+    const iconSvg = this.iconService.getStyledSvg(icon, { size: 14, strokeWidth: 2.5 });
 
     return `
       <div class="custom-legal-marker" style="--pin-color: ${color}">
@@ -427,9 +417,9 @@ export class IndiaMapComponent implements AfterViewInit, OnChanges, OnDestroy {
     const type = res.type || 'Legal Aid';
     const efiling = res.facilities?.hasEfiling;
 
-    const pinSvg = `<svg class="w-3 h-3 text-indigo-400 shrink-0 inline-block align-middle" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="M21 10c0 7-9 13-9 13s-9-6-9-13a9 9 0 0 1 18 0z"></path><circle cx="12" cy="10" r="3"></circle></svg>`;
-    const zapSvg = `<svg class="w-2.5 h-2.5 text-emerald-400 shrink-0 inline-block align-middle" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2"></polygon></svg>`;
-    const checkSvg = `<svg class="w-2.5 h-2.5 text-sky-400 shrink-0 inline-block align-middle" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="M22 11.08V12a10 10 0 1 1-5.93-9.14"></path><polyline points="22 4 12 14.01 9 11.01"></polyline></svg>`;
+    const pinSvg = this.iconService.getStyledSvg('map-pin', { className: 'w-3 h-3 text-indigo-400 shrink-0 inline-block align-middle', strokeWidth: 2.5 });
+    const zapSvg = this.iconService.getStyledSvg('zap', { className: 'w-2.5 h-2.5 text-emerald-400 shrink-0 inline-block align-middle', strokeWidth: 2.5 });
+    const checkSvg = this.iconService.getStyledSvg('check-circle', { className: 'w-2.5 h-2.5 text-sky-400 shrink-0 inline-block align-middle', strokeWidth: 2.5 });
 
     return `
       <div class="bg-slate-900 text-white border border-slate-700/90 rounded-lg p-2.5 shadow-2xl w-max max-w-[380px] min-w-[200px] pointer-events-none font-sans">
@@ -472,11 +462,11 @@ export class IndiaMapComponent implements AfterViewInit, OnChanges, OnDestroy {
 
     const mapsUrl = `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(name + ' ' + address)}`;
 
-    const pinSvg = `<svg class="w-3.5 h-3.5 text-indigo-500 shrink-0 inline-block align-middle" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="M21 10c0 7-9 13-9 13s-9-6-9-13a9 9 0 0 1 18 0z"></path><circle cx="12" cy="10" r="3"></circle></svg>`;
-    const zapSvg = `<svg class="w-3 h-3 text-emerald-500 shrink-0 inline-block align-middle" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2"></polygon></svg>`;
-    const checkSvg = `<svg class="w-3 h-3 text-sky-500 shrink-0 inline-block align-middle" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="M22 11.08V12a10 10 0 1 1-5.93-9.14"></path><polyline points="22 4 12 14.01 9 11.01"></polyline></svg>`;
-    const phoneSvg = `<svg class="w-3 h-3 shrink-0 inline-block align-middle" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="M22 16.92v3a2 2 0 0 1-2.18 2 19.79 19.79 0 0 1-8.63-3.07 19.5 19.5 0 0 1-6-6 19.79 19.79 0 0 1-3.07-8.67A2 2 0 0 1 4.11 2h3a2 2 0 0 1 2 1.72 12.84 12.84 0 0 0 .7 2.81 2 2 0 0 1-.45 2.11L8.09 9.91a16 16 0 0 0 6 6l1.27-1.27a2 2 0 0 1 2.11-.45 12.84 12.84 0 0 0 2.81.7A2 2 0 0 1 22 16.92z"></path></svg>`;
-    const navSvg = `<svg class="w-3 h-3 shrink-0 inline-block align-middle" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><polygon points="3 11 22 2 13 21 11 13 3 11"></polygon></svg>`;
+    const pinSvg = this.iconService.getStyledSvg('map-pin', { className: 'w-3.5 h-3.5 text-indigo-500 shrink-0 inline-block align-middle', strokeWidth: 2.5 });
+    const zapSvg = this.iconService.getStyledSvg('zap', { className: 'w-3 h-3 text-emerald-500 shrink-0 inline-block align-middle', strokeWidth: 2.5 });
+    const checkSvg = this.iconService.getStyledSvg('check-circle', { className: 'w-3 h-3 text-sky-500 shrink-0 inline-block align-middle', strokeWidth: 2.5 });
+    const phoneSvg = this.iconService.getStyledSvg('phone', { className: 'w-3 h-3 shrink-0 inline-block align-middle', strokeWidth: 2.5 });
+    const navSvg = this.iconService.getStyledSvg('navigation', { className: 'w-3 h-3 shrink-0 inline-block align-middle', strokeWidth: 2.5 });
 
     return `
       <div class="bg-white dark:bg-slate-900 text-slate-900 dark:text-white border border-slate-200 dark:border-slate-800 rounded-xl p-3.5 shadow-2xl min-w-[260px] max-w-[320px] font-sans">

@@ -1,4 +1,4 @@
-import { Component, OnInit, OnDestroy, HostListener, AfterViewInit, ChangeDetectorRef, NgZone } from '@angular/core';
+import { Component, OnInit, OnDestroy, HostListener, AfterViewInit, ChangeDetectorRef, NgZone, inject } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { RouterLink, ActivatedRoute, Router } from '@angular/router';
@@ -11,6 +11,7 @@ import { LocationMapModalComponent } from '../../components/location-map-modal/l
 import { IconComponent } from '../../components/icon/icon.component';
 import { TooltipDirective } from '../../directives/tooltip.directive';
 import { GoogleMapsLoaderService } from '../../services/google-maps-loader.service';
+import { FreePlacesAutocompleteService, FreeAutocompleteHandle } from '../../services/free-places-autocomplete.service';
 
 import { PaginationComponent } from '../../components/pagination';
 
@@ -81,6 +82,9 @@ export class LawyersComponent implements OnInit, OnDestroy, AfterViewInit {
   currentUser: UserProfile | null = null;
   private querySub: any;
   private locationSub: any;
+  private freeAutocompleteService = inject(FreePlacesAutocompleteService);
+  private autocompleteHandles = new Map<string, FreeAutocompleteHandle>();
+  private stopPlaceWatchers = new Map<string, () => void>();
 
   constructor(
     private lawyerService: LawyerService,
@@ -131,92 +135,88 @@ export class LawyersComponent implements OnInit, OnDestroy, AfterViewInit {
 
   ngAfterViewInit() {
     this.mapsLoader.load().then((ready) => {
-      if (ready) {
+      if (ready && this.mapsLoader.canUseGoogle()) {
         this.initSidebarLocationAutocomplete();
+      } else {
+        this.attachLocationAutocomplete('lawyers-sidebar-location');
       }
+    }).catch(() => {
+      this.attachLocationAutocomplete('lawyers-sidebar-location');
     });
   }
 
   initSidebarLocationAutocomplete() {
-    const searchInput = document.getElementById('lawyers-sidebar-location') as HTMLInputElement;
-    if (searchInput && (window as any).google?.maps?.places) {
-      const autocomplete = new google.maps.places.Autocomplete(searchInput, {
-        componentRestrictions: { country: 'in' }
-      });
-      autocomplete.addListener('place_changed', () => {
-        this.zone.run(() => {
-          const place = autocomplete.getPlace();
-          if (place.geometry) {
-            const address = place.formatted_address || place.name;
-            this.selectedLocation = address;
-            this.applyFilters();
-            this.cdr.markForCheck();
-          } else if (place.name) {
-            const query = place.name.trim();
-            if ((window as any).google?.maps?.Geocoder) {
-              const geocoder = new google.maps.Geocoder();
-              geocoder.geocode({ address: query, componentRestrictions: { country: 'IN' } }, (results: any[], status: string) => {
-                this.zone.run(() => {
-                  if (status === 'OK' && results[0]) {
-                    const address = results[0].formatted_address;
-                    this.selectedLocation = address;
-                  } else {
-                    this.selectedLocation = query;
-                  }
-                  this.applyFilters();
-                  this.cdr.markForCheck();
-                });
-              });
-            } else {
-              this.selectedLocation = query;
-              this.applyFilters();
-              this.cdr.markForCheck();
-            }
-          }
-        });
-      });
-    }
+    this.attachLocationAutocomplete('lawyers-sidebar-location');
   }
 
   initMobileLocationAutocomplete() {
-    const searchInput = document.getElementById('lawyers-mobile-location') as HTMLInputElement;
-    if (searchInput && (window as any).google?.maps?.places) {
-      const autocomplete = new google.maps.places.Autocomplete(searchInput, {
-        componentRestrictions: { country: 'in' }
-      });
-      autocomplete.addListener('place_changed', () => {
-        this.zone.run(() => {
-          const place = autocomplete.getPlace();
-          if (place.geometry) {
-            const address = place.formatted_address || place.name;
-            this.selectedLocation = address;
-            this.applyFilters();
-            this.cdr.markForCheck();
-          } else if (place.name) {
-            const query = place.name.trim();
-            if ((window as any).google?.maps?.Geocoder) {
-              const geocoder = new google.maps.Geocoder();
-              geocoder.geocode({ address: query, componentRestrictions: { country: 'IN' } }, (results: any[], status: string) => {
+    this.attachLocationAutocomplete('lawyers-mobile-location');
+  }
+
+  private attachLocationAutocomplete(inputId: string) {
+    const searchInput = document.getElementById(inputId) as HTMLInputElement | null;
+    if (!searchInput) return;
+
+    const originalPlaceholder = searchInput.placeholder || 'Enter city or location...';
+
+    if (this.mapsLoader.canUseGoogle() && (window as any).google?.maps?.places?.Autocomplete) {
+      try {
+        const autocomplete = new google.maps.places.Autocomplete(searchInput, {
+          componentRestrictions: { country: 'in' }
+        });
+        autocomplete.addListener('place_changed', () => {
+          this.zone.run(() => {
+            const place = autocomplete.getPlace();
+            if (place?.geometry) {
+              const address = place.formatted_address || place.name;
+              this.selectedLocation = address;
+              this.applyFilters();
+              this.cdr.markForCheck();
+            } else if (place?.name) {
+              void this.locationService.forwardGeocode(place.name.trim()).then((resolved) => {
                 this.zone.run(() => {
-                  if (status === 'OK' && results[0]) {
-                    const address = results[0].formatted_address;
-                    this.selectedLocation = address;
-                  } else {
-                    this.selectedLocation = query;
-                  }
+                  this.selectedLocation = resolved?.address || place.name.trim();
                   this.applyFilters();
                   this.cdr.markForCheck();
                 });
               });
-            } else {
-              this.selectedLocation = query;
-              this.applyFilters();
-              this.cdr.markForCheck();
             }
-          }
+          });
         });
-      });
+
+        this.stopPlaceWatchers.get(inputId)?.();
+        this.stopPlaceWatchers.set(
+          inputId,
+          this.mapsLoader.watchPlacesInput(searchInput, originalPlaceholder, () => {
+            try {
+              google.maps.event.clearInstanceListeners(autocomplete);
+            } catch {
+              // Ignore
+            }
+            this.attachFreeLocationAutocomplete(inputId, searchInput);
+          })
+        );
+        return;
+      } catch {
+        // Fall through to free autocomplete
+      }
     }
+
+    this.attachFreeLocationAutocomplete(inputId, searchInput);
+  }
+
+  private attachFreeLocationAutocomplete(inputId: string, searchInput: HTMLInputElement) {
+    this.autocompleteHandles.get(inputId)?.destroy();
+    const handle = this.freeAutocompleteService.attach(searchInput, {
+      bias: () => this.locationService.getCoordinates() || undefined,
+      onSelect: (pred) => {
+        this.selectedLocation = pred.displayName;
+        this.applyLocationFilter = true;
+        this.applyFilters();
+        this.cdr.markForCheck();
+      }
+    });
+    this.autocompleteHandles.set(inputId, handle);
   }
 
   resolveLocationQuery() {
@@ -234,6 +234,10 @@ export class LawyersComponent implements OnInit, OnDestroy, AfterViewInit {
 
   ngOnDestroy() {
     document.body.classList.remove('overflow-hidden', 'sheet-open');
+    this.stopPlaceWatchers.forEach((stop) => stop());
+    this.stopPlaceWatchers.clear();
+    this.autocompleteHandles.forEach((h) => h.destroy());
+    this.autocompleteHandles.clear();
     if (this.querySub) {
       this.querySub.unsubscribe();
     }
@@ -466,28 +470,16 @@ export class LawyersComponent implements OnInit, OnDestroy, AfterViewInit {
       (pos) => {
         const lat = pos.coords.latitude;
         const lng = pos.coords.longitude;
-        if ((window as any).google?.maps?.Geocoder) {
-          const geocoder = new google.maps.Geocoder();
-          geocoder.geocode({ location: { lat, lng } }, (results: any[], status: string) => {
-            this.zone.run(() => {
-              if (status === 'OK' && results[0]) {
-                const address = results[0].formatted_address;
-                this.locationService.setLocation(address, false);
-                this.applyLocationFilter = true;
-                const clean = this.locationService.cleanAddress(address);
-                this.snackbar.show(`Location set to ${clean}`, 'success');
-              } else {
-                this.locationService.setLocation('New Delhi', false);
-                this.applyLocationFilter = true;
-                this.snackbar.show('Could not detect address. Defaulted to New Delhi.', 'info');
-              }
-            });
+        void this.locationService.reverseGeocode(lat, lng).then((address) => {
+          this.zone.run(() => {
+            const resolved = address || 'New Delhi';
+            this.locationService.setLocation(resolved, false, { lat, lng });
+            this.applyLocationFilter = true;
+            const clean = this.locationService.cleanAddress(resolved);
+            this.snackbar.show(`Location set to ${clean}`, 'success');
+            this.cdr.markForCheck();
           });
-        } else {
-          this.locationService.setLocation('New Delhi', false);
-          this.applyLocationFilter = true;
-          this.snackbar.show('Location set to New Delhi.', 'success');
-        }
+        });
       },
       () => {
         this.locationService.setLocation('New Delhi', false);
