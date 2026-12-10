@@ -63,6 +63,8 @@ export const GEO_CENTROIDS: Record<string, { lat: number; lng: number }> = {
   'jammu': { lat: 32.7266, lng: 74.8570 },
   'surat': { lat: 21.1702, lng: 72.8311 },
   'varanasi': { lat: 25.3176, lng: 82.9739 },
+  'ayodhya': { lat: 26.7991, lng: 82.2052 },
+  'faizabad': { lat: 26.7732, lng: 82.1442 },
   'agra': { lat: 27.1767, lng: 78.0081 },
   'indore': { lat: 22.7196, lng: 75.8577 },
   'nagpur': { lat: 21.1458, lng: 79.0882 },

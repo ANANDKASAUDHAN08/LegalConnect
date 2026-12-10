@@ -9,12 +9,16 @@ import publicPracticeRoutes from './publicPracticeRoutes';
 import publicRightsRoutes from './publicRightsRoutes';
 import publicNotificationRoutes from './publicNotificationRoutes';
 import publicJudicialRoutes from './publicJudicialRoutes';
+import publicGeocodeRoutes from './publicGeocodeRoutes';
+import publicMapRoutes from './publicMapRoutes';
 import lawyerCasePackRoutes from '../lawyer/lawyerCasePackRoutes';
 
 const router = Router();
 
 // Mount separated public domain-focused sub-routers
 router.use('/legal', publicHelpRoutes);
+router.use('/legal', publicGeocodeRoutes);
+router.use('/legal', publicMapRoutes);
 router.use('/legal', publicActRoutes);
 router.use('/legal', publicSearchRoutes);
 router.use('/legal', publicAiRoutes);
