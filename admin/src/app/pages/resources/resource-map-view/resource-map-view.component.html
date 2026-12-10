@@ -6,35 +6,45 @@
     class="absolute top-4 left-4 right-4 z-10 flex flex-wrap items-center justify-between gap-3 p-3 rounded-xl bg-slate-900/90 backdrop-blur-md border border-slate-700/80 shadow-lg">
     <!-- Resource Type Filter Pills -->
     <div class="flex items-center gap-1.5 flex-wrap">
-      <button type="button" (click)="setFilterType('ALL')"
-        class="px-3 py-1.5 rounded-lg text-xs font-bold transition-all cursor-pointer border-0"
-        [ngClass]="selectedFilterType === 'ALL' ? 'bg-indigo-600 text-white shadow-md' : 'bg-slate-800 text-slate-300 hover:bg-slate-750'">
+      <button type="button" (click)="setFilterType('ALL')" [adminTooltip]="'Show all geo-located legal resources'"
+        tooltipPosition="bottom" class="px-3 py-1.5 rounded-lg text-xs font-bold transition-all cursor-pointer border-0"
+        [ngClass]="selectedFilterType === 'ALL' ? 'bg-indigo-600 text-white shadow-md' : 'bg-slate-800 text-slate-300 hover:bg-slate-700/80'">
         All ({{ allMapPoints.length || resources.length }})
       </button>
-      <button type="button" (click)="setFilterType('Court')"
+      <button type="button" (click)="setFilterType('Court')" [adminTooltip]="'Filter map to Courts only'"
+        tooltipPosition="bottom"
         class="px-3 py-1.5 rounded-lg text-xs font-bold transition-all cursor-pointer border-0 flex items-center gap-1.5"
-        [ngClass]="selectedFilterType === 'Court' ? 'bg-blue-600 text-white shadow-md' : 'bg-slate-800 text-blue-400 hover:bg-slate-750'">
+        [ngClass]="selectedFilterType === 'Court' ? 'bg-blue-600 text-white shadow-md' : 'bg-slate-800 text-blue-400 hover:bg-slate-700/80'">
         <span class="w-2 h-2 rounded-full bg-blue-500"></span> Courts
       </button>
       <button type="button" (click)="setFilterType('LegalAid')"
+        [adminTooltip]="'Filter map to Legal Aid & DLSA centers'" tooltipPosition="bottom"
         class="px-3 py-1.5 rounded-lg text-xs font-bold transition-all cursor-pointer border-0 flex items-center gap-1.5"
-        [ngClass]="selectedFilterType === 'LegalAid' ? 'bg-purple-600 text-white shadow-md' : 'bg-slate-800 text-purple-400 hover:bg-slate-750'">
+        [ngClass]="selectedFilterType === 'LegalAid' ? 'bg-purple-600 text-white shadow-md' : 'bg-slate-800 text-purple-400 hover:bg-slate-700/80'">
         <span class="w-2 h-2 rounded-full bg-purple-500"></span> Legal Aid / DLSA
       </button>
-      <button type="button" (click)="setFilterType('PoliceStation')"
+      <button type="button" (click)="setFilterType('PoliceStation')" [adminTooltip]="'Filter map to Police Stations'"
+        tooltipPosition="bottom"
         class="px-3 py-1.5 rounded-lg text-xs font-bold transition-all cursor-pointer border-0 flex items-center gap-1.5"
-        [ngClass]="selectedFilterType === 'PoliceStation' ? 'bg-amber-600 text-white shadow-md' : 'bg-slate-800 text-amber-400 hover:bg-slate-750'">
+        [ngClass]="selectedFilterType === 'PoliceStation' ? 'bg-amber-600 text-white shadow-md' : 'bg-slate-800 text-amber-400 hover:bg-slate-700/80'">
         <span class="w-2 h-2 rounded-full bg-amber-500"></span> Police
       </button>
       <button type="button" (click)="setFilterType('GovernmentOffice')"
+        [adminTooltip]="'Filter map to Government Offices'" tooltipPosition="bottom"
         class="px-3 py-1.5 rounded-lg text-xs font-bold transition-all cursor-pointer border-0 flex items-center gap-1.5"
-        [ngClass]="selectedFilterType === 'GovernmentOffice' ? 'bg-orange-600 text-white shadow-md' : 'bg-slate-800 text-orange-400 hover:bg-slate-750'">
+        [ngClass]="selectedFilterType === 'GovernmentOffice' ? 'bg-orange-600 text-white shadow-md' : 'bg-slate-800 text-orange-400 hover:bg-slate-700/80'">
         <span class="w-2 h-2 rounded-full bg-orange-500"></span> Gov. Offices
       </button>
     </div>
 
     <!-- Mapped Telemetry Stat -->
     <div class="flex items-center gap-3 text-xs">
+      @if (isUsingFreeMap) {
+      <span
+        class="px-2 py-0.5 rounded-md bg-emerald-500/10 border border-emerald-500/30 text-emerald-400 text-[10px] font-bold">
+        OpenFreeMap Vector
+      </span>
+      }
       @if (isGeoJsonLoading) {
       <span class="text-slate-400 flex items-center gap-1.5">
         <span class="w-2 h-2 rounded-full bg-sky-400 animate-ping"></span>
@@ -49,8 +59,33 @@
     </div>
   </div>
 
-  <!-- Google Map Container -->
-  <div #mapContainer class="w-full flex-1 min-h-[500px]"></div>
+  <!-- Map Host + Responsive Blended Skeleton Overlay -->
+  <div class="relative flex-1 min-h-[500px] w-full">
+    <div #mapContainer class="w-full h-full min-h-[500px]"></div>
+
+    @if (!isMapReady) {
+    <div
+      class="absolute inset-0 z-[5] pointer-events-none flex flex-col justify-between p-6 pt-24 bg-slate-900/95 animate-pulse">
+      <div class="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3">
+        <div class="h-4 w-44 rounded-lg bg-slate-800"></div>
+        <div class="h-4 w-28 rounded-lg bg-slate-800"></div>
+      </div>
+      <div class="mx-auto my-auto flex flex-col items-center gap-3">
+        <div class="w-12 h-12 rounded-full bg-indigo-500/20 border-2 border-indigo-400/40"></div>
+        <div class="h-3 w-40 rounded-full bg-slate-800"></div>
+        <div class="h-2 w-24 rounded-full bg-slate-800/80"></div>
+      </div>
+      <div class="grid grid-cols-3 sm:grid-cols-6 gap-2 opacity-60">
+        <div class="h-3 rounded bg-slate-800"></div>
+        <div class="h-3 rounded bg-slate-800"></div>
+        <div class="h-3 rounded bg-slate-800"></div>
+        <div class="hidden sm:block h-3 rounded bg-slate-800"></div>
+        <div class="hidden sm:block h-3 rounded bg-slate-800"></div>
+        <div class="hidden sm:block h-3 rounded bg-slate-800"></div>
+      </div>
+    </div>
+    }
+  </div>
 
   <!-- Coverage Gaps Bottom Drawer Banner -->
   <div

@@ -5,5 +5,5 @@ export const environment = {
   apiUrl: 'http://localhost:5001/api/admin',
   nodeUrl: 'http://localhost:5000/api/legal',
   userAppUrl: 'http://localhost:4200',
-  googleMapsApiKey: 'AIzaSyCbDolXO7Xj46w-Ty1NqG-2cqDr69nsu4s'
+  googleMapsApiKey: '' // Resolved dynamically from backend /api/legal/maps/config when GOOGLE_MAPS_ENABLED=true
 };

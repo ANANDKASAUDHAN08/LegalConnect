@@ -37,6 +37,7 @@ import { CsvExporter } from '../../core/utils/csv-exporter';
 import { ContentListResponse, ResourceSummaryDto } from '../../core/models/admin.models';
 import { LegalResourceFacilities, LegalResourceItem } from '../legal-content/legal-content.models';
 import { INDIAN_STATES_DISTRICTS, INDIAN_STATES } from '../../core/constants/geo.constants';
+import { AdminGeocodingService } from '../../core/services/admin-geocoding.service';
 import { environment } from '../../../environments/environment';
 
 interface ResourceSummaryMetrics {
@@ -1207,7 +1208,9 @@ export class ResourcesComponent implements OnInit, OnDestroy, AfterViewInit {
     });
   }
 
-  // Geocoding Auto-Resolver Studio (Google Maps Geocoding / Fallback)
+  // Geocoding Auto-Resolver Studio (Google Maps Geocoding -> Photon -> Nominatim -> Local Centroids)
+  private readonly adminGeocoding = inject(AdminGeocodingService);
+
   resolveAddressGis(): void {
     const query = `${this.formData.address}, ${this.formData.city}, ${this.formData.state}, India`.trim();
     if (!this.formData.address.trim()) {
@@ -1218,30 +1221,14 @@ export class ResourcesComponent implements OnInit, OnDestroy, AfterViewInit {
     this.isGeocoding = true;
     this.cdr.markForCheck();
 
-    const googleKey = environment.googleMapsApiKey;
-    const endpoint = googleKey
-      ? `https://maps.googleapis.com/maps/api/geocode/json?address=${encodeURIComponent(query)}&key=${googleKey}`
-      : `https://nominatim.openstreetmap.org/search?format=json&q=${encodeURIComponent(query)}&limit=1`;
-
-    fetch(endpoint)
-      .then(res => res.json())
-      .then(data => {
+    void this.adminGeocoding.forwardGeocode(query)
+      .then(result => {
         this.isGeocoding = false;
-        let lat: number | null = null;
-        let lng: number | null = null;
-
-        if (googleKey && data.results && data.results.length > 0) {
-          lat = data.results[0].geometry.location.lat;
-          lng = data.results[0].geometry.location.lng;
-        } else if (Array.isArray(data) && data.length > 0) {
-          lat = parseFloat(data[0].lat);
-          lng = parseFloat(data[0].lon);
-        }
-
-        if (lat !== null && lng !== null && !isNaN(lat) && !isNaN(lng)) {
-          this.formData.lat = parseFloat(lat.toFixed(6));
-          this.formData.lng = parseFloat(lng.toFixed(6));
-          this.toast.success(`Google GIS Pinpoint resolved: [${this.formData.lat}, ${this.formData.lng}]`);
+        if (result && Number.isFinite(result.lat) && Number.isFinite(result.lng)) {
+          this.formData.lat = parseFloat(result.lat.toFixed(6));
+          this.formData.lng = parseFloat(result.lng.toFixed(6));
+          const providerLabel = result.source === 'google' ? 'Google GIS' : 'GIS';
+          this.toast.success(`${providerLabel} Pinpoint resolved: [${this.formData.lat}, ${this.formData.lng}]`);
         } else {
           this.toast.info('Exact pinpoint not found; defaulting coordinates to district center.');
         }

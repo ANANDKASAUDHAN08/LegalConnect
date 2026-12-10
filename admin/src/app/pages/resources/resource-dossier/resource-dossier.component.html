@@ -1,6 +1,6 @@
 @if (item) {
-<div class="fixed inset-0 z-[1000] bg-slate-950/80 backdrop-blur-xs flex justify-end" (click)="close()"
-  role="dialog" aria-modal="true" aria-labelledby="dossierTitle">
+<div class="fixed inset-0 z-[1000] bg-slate-950/80 backdrop-blur-xs flex justify-end" (click)="close()" role="dialog"
+  aria-modal="true" aria-labelledby="dossierTitle">
   <div
     class="glass-card max-w-2xl w-full h-full rounded-tl-xl rounded-bl-xl rounded-tr-none rounded-br-none border-l border-sky-500/30 bg-slate-900/98 backdrop-blur-2xl shadow-2xl p-6 flex flex-col gap-5 overflow-y-auto animate-in-right"
     (click)="$event.stopPropagation()">
@@ -163,16 +163,23 @@
           </div>
         </div>
 
-        <!-- Embedded Google Maps Interactive View with Marker -->
+        <!-- Embedded Interactive Map View with Marker -->
         <div class="relative w-full h-48 rounded-xl overflow-hidden border border-slate-800 bg-slate-900 shadow-inner">
+          @if (useFreeMiniMap || !safeMapUrl) {
+          <admin-mini-map class="block w-full h-full" [lat]="item.coordinates?.lat || 28.6139"
+            [lng]="item.coordinates?.lng || 77.2090" [zoom]="16" [mapType]="mapType"
+            [title]="item.name || 'Legal Resource'" [address]="item.address || ''">
+          </admin-mini-map>
+          } @else {
           <iframe [src]="safeMapUrl"
             class="w-full h-full border-0 pointer-events-auto opacity-95 hover:opacity-100 transition-opacity"
-            loading="lazy" title="Google Maps Pinpoint Live View" allowfullscreen></iframe>
+            loading="lazy" title="Maps Pinpoint Live View" allowfullscreen></iframe>
+          }
           <div
-            class="absolute bottom-1.5 left-2 px-2 py-0.5 rounded bg-slate-950/85 backdrop-blur-sm border border-slate-800 text-[9.5px] text-sky-400 font-mono flex items-center gap-1.5">
+            class="absolute bottom-1.5 left-2 z-[5] px-2 py-0.5 rounded bg-slate-950/85 backdrop-blur-sm border border-slate-800 text-[9.5px] text-sky-400 font-mono flex items-center gap-1.5">
             <span class="w-1.5 h-1.5 rounded-full"
               [ngClass]="(item.coordinates?.lat && item.coordinates?.lng) ? 'bg-red-500 animate-pulse' : 'bg-amber-400'"></span>
-            <span>Google Pin: {{ (item.coordinates?.lat && item.coordinates?.lng) ? ('[' + item.coordinates.lat + ', ' +
+            <span>GIS Pin: {{ (item.coordinates?.lat && item.coordinates?.lng) ? ('[' + item.coordinates.lat + ', ' +
               item.coordinates.lng + ']') : 'Not Recorded' }} • {{ mapType === 'satellite' ? 'Satellite' : 'Roadmap'
               }}</span>
           </div>

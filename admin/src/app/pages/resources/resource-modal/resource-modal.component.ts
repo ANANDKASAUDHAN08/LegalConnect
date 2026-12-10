@@ -11,10 +11,13 @@ import {
   OnChanges,
   SimpleChanges,
   ElementRef,
-  ViewChild
+  ViewChild,
+  DestroyRef,
+  inject
 } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
+import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { DomSanitizer, SafeResourceUrl } from '@angular/platform-browser';
 import { Subject, Subscription } from 'rxjs';
 import { debounceTime, distinctUntilChanged } from 'rxjs/operators';
@@ -22,6 +25,9 @@ import { TooltipDirective } from '../../../shared/directives/tooltip.directive';
 import { SelectComponent, SelectOption } from '../../../shared/components/select/select.component';
 import { ToastService } from '../../../shared/services/toast.service';
 import { AdminIconComponent } from '../../../shared/components/icon/icon.component';
+import { AdminMiniMapComponent } from '../../../shared/components/mini-map/mini-map.component';
+import { AdminGoogleMapsLoaderService } from '../../../core/services/admin-google-maps-loader.service';
+import { AdminGeocodingService } from '../../../core/services/admin-geocoding.service';
 import {
   INDIAN_STATES,
   getStateDistricts
@@ -42,7 +48,7 @@ export interface PresetHubItem extends LocationSearchResult {
 @Component({
   selector: 'admin-resource-modal',
   standalone: true,
-  imports: [CommonModule, FormsModule, TooltipDirective, SelectComponent, AdminIconComponent],
+  imports: [CommonModule, FormsModule, TooltipDirective, SelectComponent, AdminIconComponent, AdminMiniMapComponent],
   templateUrl: './resource-modal.component.html',
   styleUrl: './resource-modal.component.scss',
   changeDetection: ChangeDetectionStrategy.OnPush
@@ -112,7 +118,13 @@ export class ResourceModalComponent implements OnInit, OnDestroy, OnChanges {
 
   private searchSubject$ = new Subject<string>();
   private searchSub?: Subscription;
+  private searchAbortController: AbortController | null = null;
 
+  private readonly destroyRef = inject(DestroyRef);
+  private readonly mapsLoader = inject(AdminGoogleMapsLoaderService);
+  private readonly adminGeocoding = inject(AdminGeocodingService);
+
+  useFreeMiniMap = this.mapsLoader.shouldUseFallback();
   mapType: 'roadmap' | 'satellite' = 'roadmap';
 
   constructor(
@@ -122,6 +134,18 @@ export class ResourceModalComponent implements OnInit, OnDestroy, OnChanges {
   ) { }
 
   ngOnInit(): void {
+    this.mapsLoader.fallbackTriggered$
+      .pipe(takeUntilDestroyed(this.destroyRef))
+      .subscribe(() => {
+        this.useFreeMiniMap = true;
+        this.cdr.markForCheck();
+      });
+
+    void this.mapsLoader.load().then(ok => {
+      this.useFreeMiniMap = !(ok && this.mapsLoader.canUseGoogle());
+      this.cdr.markForCheck();
+    });
+
     // 200ms debouncer for location place search
     this.searchSub = this.searchSubject$.pipe(
       debounceTime(200),
@@ -171,6 +195,7 @@ export class ResourceModalComponent implements OnInit, OnDestroy, OnChanges {
 
   ngOnDestroy(): void {
     this.searchSub?.unsubscribe();
+    this.searchAbortController?.abort();
   }
 
   @HostListener('document:keydown.escape')
@@ -321,6 +346,8 @@ export class ResourceModalComponent implements OnInit, OnDestroy, OnChanges {
   }
 
   private executeLocationSearch(query: string): void {
+    this.searchAbortController?.abort();
+
     if (!query.trim()) {
       this.suggestions = MAJOR_JUDICIAL_HUBS.slice(0, 6);
       this.isSearchingLocation = false;
@@ -333,65 +360,21 @@ export class ResourceModalComponent implements OnInit, OnDestroy, OnChanges {
     this.suggestions = [...localMatches];
     this.cdr.markForCheck();
 
-    // 2. Query Remote Geocoder in background for exact address matches
-    const apiKey = (environment as any).googleMapsApiKey;
-    const encoded = encodeURIComponent(`${query.trim()}, India`);
-    const endpoint = apiKey
-      ? `https://maps.googleapis.com/maps/api/geocode/json?address=${encoded}&key=${apiKey}`
-      : `https://nominatim.openstreetmap.org/search?format=json&q=${encoded}&countrycodes=in&limit=4&addressdetails=1`;
+    // 2. Resilient Multi-Tier Remote Search (Google Geocode -> Photon -> Nominatim -> Judicial Hubs)
+    const abortController = new AbortController();
+    this.searchAbortController = abortController;
 
-    fetch(endpoint)
-      .then(res => res.json())
-      .then(data => {
+    void this.adminGeocoding.searchLocations(query, 8, abortController.signal)
+      .then(results => {
+        if (abortController.signal.aborted) return;
         this.isSearchingLocation = false;
-        const remoteResults: LocationSearchResult[] = [];
-
-        if (apiKey && data.results && data.results.length > 0) {
-          data.results.slice(0, 4).forEach((item: any) => {
-            const parsed = parseAddressToJurisdiction(item.formatted_address);
-            remoteResults.push({
-              title: item.formatted_address.split(',')[0] || item.formatted_address,
-              subtitle: item.formatted_address,
-              address: item.formatted_address,
-              district: parsed.district || parsed.state,
-              city: parsed.district || parsed.state,
-              state: parsed.state,
-              pincode: parsed.pincode,
-              lat: item.geometry.location.lat,
-              lng: item.geometry.location.lng,
-              type: 'geocoded'
-            });
-          });
-        } else if (Array.isArray(data) && data.length > 0) {
-          data.forEach((item: any) => {
-            const parsed = parseAddressToJurisdiction(item.display_name);
-            remoteResults.push({
-              title: item.display_name.split(',')[0] || item.display_name,
-              subtitle: item.display_name,
-              address: item.display_name,
-              district: parsed.district || parsed.state,
-              city: parsed.district || parsed.state,
-              state: parsed.state,
-              pincode: parsed.pincode,
-              lat: parseFloat(item.lat),
-              lng: parseFloat(item.lon),
-              type: 'geocoded'
-            });
-          });
+        if (results.length > 0) {
+          this.suggestions = results;
         }
-
-        // Merge without duplicates
-        const combined = [...this.suggestions];
-        remoteResults.forEach(rem => {
-          if (!combined.some(c => Math.abs(c.lat - rem.lat) < 0.001 && Math.abs(c.lng - rem.lng) < 0.001)) {
-            combined.push(rem);
-          }
-        });
-
-        this.suggestions = combined.slice(0, 8);
         this.cdr.markForCheck();
       })
       .catch(() => {
+        if (abortController.signal.aborted) return;
         this.isSearchingLocation = false;
         this.cdr.markForCheck();
       });
@@ -468,29 +451,30 @@ export class ResourceModalComponent implements OnInit, OnDestroy, OnChanges {
         this.formData.lat = lat;
         this.formData.lng = lng;
 
-        // Reverse geocode via OSM Nominatim
-        fetch(`https://nominatim.openstreetmap.org/reverse?format=json&lat=${lat}&lon=${lng}&addressdetails=1`)
-          .then(res => res.json())
-          .then(data => {
+        // Reverse geocode via multi-tier resilient chain (Google -> Nominatim -> Photon -> Local Hubs)
+        void this.adminGeocoding.reverseGeocode(lat, lng)
+          .then(geo => {
             this.isGpsDetecting = false;
-            if (data && data.display_name) {
-              const parsed = parseAddressToJurisdiction(data.display_name);
-              this.formData.address = data.display_name;
-              this.formData.state = parsed.state;
-              this.formData.district = findBestMatchingDistrict(parsed.state, parsed.district);
-              this.formData.city = this.formData.district;
-              if (parsed.pincode) this.formData.pincode = parsed.pincode;
+            if (geo.address) {
+              const matchedDistrict = findBestMatchingDistrict(geo.state, geo.district || geo.city);
+              this.formData.address = geo.address;
+              if (geo.state) {
+                this.formData.state = geo.state;
+              }
+              this.formData.district = matchedDistrict;
+              this.formData.city = matchedDistrict;
+              if (geo.pincode) this.formData.pincode = geo.pincode;
 
               this.appliedLocationInfo = {
                 title: 'Current Device Location',
-                subtitle: data.display_name,
-                state: parsed.state,
-                district: this.formData.district,
+                subtitle: geo.address,
+                state: geo.state,
+                district: matchedDistrict,
                 lat,
                 lng
               };
-              this.locationSearchQuery = data.display_name.split(',')[0] || 'Current Location';
-              this.toast.success(`Device GPS resolved: ${this.formData.district || parsed.state}`, 'GPS Pinpoint Locked');
+              this.locationSearchQuery = geo.address.split(',')[0] || 'Current Location';
+              this.toast.success(`Device GPS resolved: ${matchedDistrict || geo.state}`, 'GPS Pinpoint Locked');
             }
             this.cdr.markForCheck();
           })
@@ -542,11 +526,27 @@ export class ResourceModalComponent implements OnInit, OnDestroy, OnChanges {
     }
   }
 
-  // --- Interactive Mini-Map Preview Sanitized URL (Google Maps) ---
-  get safeMapUrl(): SafeResourceUrl {
+  onMiniMapCoordinatesChanged(coords: { lat: number; lng: number }): void {
+    this.formData.lat = coords.lat;
+    this.formData.lng = coords.lng;
+    if (this.appliedLocationInfo) {
+      this.appliedLocationInfo = {
+        ...this.appliedLocationInfo,
+        lat: coords.lat,
+        lng: coords.lng
+      };
+    }
+    this.cdr.markForCheck();
+  }
+
+  // --- Interactive Mini-Map Preview Sanitized URL (Google Maps when configured & healthy) ---
+  get safeMapUrl(): SafeResourceUrl | null {
+    if (this.useFreeMiniMap || this.mapsLoader.shouldUseFallback()) {
+      return null;
+    }
     const lat = Number(this.formData.lat) || 28.6139;
     const lng = Number(this.formData.lng) || 77.2090;
-    const apiKey = (environment as any).googleMapsApiKey;
+    const apiKey = this.mapsLoader.getApiKey() || (environment as any).googleMapsApiKey;
     let url: string;
     if (apiKey) {
       if (this.mapType === 'satellite') {
@@ -555,7 +555,7 @@ export class ResourceModalComponent implements OnInit, OnDestroy, OnChanges {
         url = `https://www.google.com/maps/embed/v1/place?key=${apiKey}&q=${lat},${lng}&zoom=16`;
       }
     } else {
-      url = `https://maps.google.com/maps?q=${lat},${lng}&hl=en&z=16&output=embed`;
+      return null;
     }
     return this.sanitizer.bypassSecurityTrustResourceUrl(url);
   }

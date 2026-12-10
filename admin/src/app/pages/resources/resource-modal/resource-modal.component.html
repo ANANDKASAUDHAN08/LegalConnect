@@ -97,602 +97,613 @@
       <!-- TAB 1: GENERAL                             -->
       <!-- ========================================== -->
       @if (activeTab === 'general') {
-    <div class="flex flex-col gap-4 text-xs tab-content-animate">
+      <div class="flex flex-col gap-4 text-xs tab-content-animate">
 
-      <!-- Name (Primary Field) -->
-      <div class="form-section field-primary">
-        <label class="font-semibold text-slate-300 flex items-center justify-between">
-          <span>Name <span class="text-sky-400">*</span></span>
-          @if (!formData.name?.trim()) {
-          <span class="text-rose-400 text-[10.5px] font-normal">Required</span>
-          }
-        </label>
-        <input type="text"
-          class="form-input bg-slate-950/80 border-slate-700 text-slate-100 rounded-xl px-3.5 py-2.5 text-[13px] focus:border-sky-500 focus:ring-1 focus:ring-sky-500/20 transition-all placeholder:text-slate-600"
-          placeholder="e.g. High Court of Delhi, District Court Tis Hazari" [(ngModel)]="formData.name"
-          (ngModelChange)="onNameChange($event)" />
-      </div>
-
-      <!-- Hindi Name (Regional Language) -->
-      <div class="form-section">
-        <label class="font-semibold text-slate-300 flex items-center justify-between">
-          <span>Hindi Name / हिन्दी नाम <span class="text-slate-500 font-normal text-[10.5px]">(Optional)</span></span>
-        </label>
-        <input type="text"
-          class="form-input bg-slate-950/80 border-slate-700 text-slate-100 rounded-xl px-3.5 py-2 text-xs focus:border-sky-500 transition-all placeholder:text-slate-600"
-          placeholder="उदा. दिल्ली उच्च न्यायालय, तीस हजारी जिला अदालत" [(ngModel)]="formData.name_hi" />
-      </div>
-
-      <!-- Type & Hierarchy -->
-      <div class="grid grid-cols-1 sm:grid-cols-3 gap-3.5">
-        <div class="form-section" [adminTooltip]="'Legal or administrative category'" tooltipPosition="top">
-          <label class="font-semibold text-slate-300">Type <span class="text-sky-400">*</span></label>
-          <admin-select [options]="institutionTypeOptions" [value]="formData.type || 'Court'"
-            (valueChange)="onTypeChange($event)" placeholder="Select Type" width="100%" minWidth="100%" height="38px">
-          </admin-select>
-        </div>
-
-        <div class="form-section" [adminTooltip]="'Judicial hierarchy level'" tooltipPosition="top">
-          <label class="font-semibold text-slate-300">Jurisdiction Level <span class="text-sky-400">*</span></label>
-          <admin-select [options]="jurisdictionLevelOptions" [value]="formData.jurisdictionLevel || 'District'"
-            (valueChange)="onJurisdictionLevelChange($event)" placeholder="Select Level" width="100%" minWidth="100%"
-            height="38px">
-          </admin-select>
-        </div>
-
-        <div class="form-section" [adminTooltip]="'Parent Authority ID linking this sub-unit to its parent court/SLSA'"
-          tooltipPosition="top">
-          <label class="font-semibold text-slate-300 flex items-center gap-1.5">
-            <span>Parent Authority ID</span>
-            <span class="text-slate-500 font-normal text-[10px]">(Optional)</span>
-          </label>
-          <input type="text"
-            class="form-input bg-slate-950/80 border-slate-700 text-slate-100 rounded-xl px-3 py-2 text-xs font-mono focus:border-sky-500 h-[38px] transition-all placeholder:text-slate-600"
-            placeholder="e.g. SLSA ID or Parent DLSA" [(ngModel)]="formData.parentAuthorityId" />
-        </div>
-      </div>
-
-      <!-- Operating Hours & Lunch Break -->
-      <div class="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
-        <div class="form-section">
-          <label class="font-semibold text-slate-300 flex items-center gap-1.5">
-            <span>Operating Hours</span>
-            <span class="text-slate-600 font-normal text-[10.5px]">(Optional)</span>
-          </label>
-          <input type="text"
-            class="form-input bg-slate-950/80 border-slate-700 text-slate-100 rounded-xl px-3 py-2.5 text-xs font-mono focus:border-sky-500 transition-all placeholder:text-slate-600"
-            placeholder="e.g. 09:30 AM - 05:00 PM (Mon-Sat)" [(ngModel)]="formData.operatingHours" />
-        </div>
-
-        <div class="form-section">
-          <label class="font-semibold text-slate-300 flex items-center gap-1.5">
-            <span>Lunch Break</span>
-            <span class="text-slate-600 font-normal text-[10.5px]">(Optional)</span>
-          </label>
-          <input type="text"
-            class="form-input bg-slate-950/80 border-slate-700 text-slate-100 rounded-xl px-3 py-2.5 text-xs font-mono focus:border-sky-500 transition-all placeholder:text-slate-600"
-            placeholder="e.g. 01:30 PM - 02:00 PM" [(ngModel)]="formData.lunchBreak" />
-        </div>
-      </div>
-
-      <!-- Website -->
-      <div class="form-section">
-        <label class="font-semibold text-slate-300">Website</label>
-        <div class="relative flex items-center">
-          <div class="absolute inset-y-0 left-0 pl-3 flex items-center pointer-events-none text-slate-600">
-            <admin-icon name="compass" [size]="13"></admin-icon>
-          </div>
-          <input type="url"
-            class="form-input w-full pl-9 pr-3 py-2.5 bg-slate-950/80 border-slate-700 text-slate-100 rounded-xl text-xs font-mono focus:border-sky-500 transition-all placeholder:text-slate-600"
-            placeholder="e.g. https://delhidistrictcourts.nic.in" [(ngModel)]="formData.website" />
-        </div>
-      </div>
-    </div>
-    }
-
-    <!-- ==================================================== -->
-    <!-- TAB 2: LOCATION & MAP                                -->
-    <!-- ==================================================== -->
-    @if (activeTab === 'location') {
-    <div class="grid grid-cols-1 lg:grid-cols-12 gap-4 items-start text-xs tab-content-animate">
-
-      <!-- LEFT COLUMN: Search, Selects, Address (7 Cols) -->
-      <div class="lg:col-span-7 flex flex-col gap-3">
-
-        <!-- Location Search -->
-        <div class="p-3 rounded-xl bg-slate-950/60 border border-slate-800/60 flex flex-col gap-2.5 relative"
-          #locationSearchBox>
-          <label class="font-semibold text-slate-300 flex items-center gap-1.5 text-xs">
-            <admin-icon name="search" [size]="13" cssClass="text-sky-400"></admin-icon>
-            <span>Search Location</span>
-          </label>
-
-          <!-- Search Input + GPS Button -->
-          <div class="relative flex items-center gap-2">
-            <div class="relative flex-1">
-              <div class="absolute inset-y-0 left-0 pl-3 flex items-center pointer-events-none text-slate-500">
-                @if (isSearchingLocation) {
-                <admin-icon name="spinner" [size]="13" cssClass="animate-spin"></admin-icon>
-                } @else {
-                <admin-icon name="search" [size]="13"></admin-icon>
-                }
-              </div>
-
-              <input type="text"
-                class="w-full pl-9 pr-8 py-2.5 bg-slate-900/90 border border-slate-700 text-slate-100 rounded-xl text-xs placeholder:text-slate-600 focus:outline-none focus:border-sky-400 focus:ring-1 focus:ring-sky-400/20 transition-all"
-                placeholder="Search court, landmark, or district..." [ngModel]="locationSearchQuery"
-                (input)="onLocationSearchInput($any($event.target).value)" (keydown)="onSearchKeydown($event)"
-                (focus)="showSuggestions = true" />
-
-              @if (locationSearchQuery) {
-              <button type="button"
-                class="absolute inset-y-0 right-0 pr-2.5 flex items-center text-slate-500 hover:text-slate-200 transition-colors"
-                (click)="clearLocationSearch()">
-                <admin-icon name="close" [size]="12"></admin-icon>
-              </button>
-              }
-            </div>
-
-            <!-- GPS Button -->
-            <button type="button"
-              class="px-3 py-2.5 rounded-xl bg-sky-500/10 hover:bg-sky-500/20 border border-sky-500/25 text-sky-300 font-semibold text-xs flex items-center gap-1.5 transition-all shrink-0"
-              (click)="detectCurrentLocationGps()" [disabled]="isGpsDetecting" [adminTooltip]="'Detect GPS coordinates'"
-              tooltipPosition="top">
-              @if (isGpsDetecting) {
-              <admin-icon name="spinner" [size]="12" cssClass="animate-spin"></admin-icon>
-              } @else {
-              <admin-icon name="compass" [size]="12"></admin-icon>
-              }
-              <span>GPS</span>
-            </button>
-          </div>
-
-          <!-- Autocomplete Dropdown -->
-          @if (showSuggestions && suggestions.length > 0) {
-          <div
-            class="absolute left-0 right-0 top-[100%] mt-1 z-[100] bg-[#0b1329] border border-sky-500/30 rounded-xl shadow-[0_20px_50px_rgba(0,0,0,0.9)] max-h-60 overflow-y-auto p-1 flex flex-col gap-0.5 tab-content-animate">
-            <div
-              class="px-2 py-1 text-[10px] font-semibold text-slate-500 flex items-center justify-between uppercase tracking-wider">
-              <span>Suggestions</span>
-              <span class="text-sky-400/70 font-mono">{{ suggestions.length }}</span>
-            </div>
-
-            @for (sug of suggestions; track sug.title + sug.state + sug.lat; let idx = $index) {
-            <button type="button" class="w-full text-left p-2 rounded-lg transition-all flex items-start gap-2 text-xs"
-              [ngClass]="activeSuggestionIndex === idx ? 'bg-sky-500/15 border border-sky-500/30' : 'bg-transparent border border-transparent hover:bg-slate-800/60'"
-              (click)="applySuggestion(sug)">
-              <div class="w-5 h-5 rounded-md flex items-center justify-center shrink-0 mt-0.5 text-sky-400">
-                @if (sug.type === 'judicial_hub') {
-                <admin-icon name="building" [size]="12"></admin-icon>
-                } @else if (sug.type === 'district') {
-                <admin-icon name="map-pin" [size]="12"></admin-icon>
-                } @else {
-                <admin-icon name="compass" [size]="12"></admin-icon>
-                }
-              </div>
-
-              <div class="flex flex-col flex-1 min-w-0">
-                <div class="flex items-center justify-between gap-2">
-                  <span class="font-semibold text-slate-200 truncate text-xs">{{ sug.title }}</span>
-                  <div class="flex items-center gap-1 shrink-0">
-                    <span class="px-1.5 py-0.5 rounded text-[9px] font-medium bg-slate-800/80 text-slate-300">
-                      {{ sug.state }}
-                    </span>
-                  </div>
-                </div>
-                <p class="text-[10px] text-slate-500 truncate mt-0.5">{{ sug.subtitle || sug.address }}</p>
-              </div>
-            </button>
+        <!-- Name (Primary Field) -->
+        <div class="form-section field-primary">
+          <label class="font-semibold text-slate-300 flex items-center justify-between">
+            <span>Name <span class="text-sky-400">*</span></span>
+            @if (!formData.name?.trim()) {
+            <span class="text-rose-400 text-[10.5px] font-normal">Required</span>
             }
-          </div>
-          }
-
-          <!-- Quick Hub Chips -->
-          <div class="flex items-center gap-1.5 flex-wrap">
-            <span class="text-[10px] text-slate-500 font-medium">Quick:</span>
-            @for (hub of judicialHubPresets; track hub.shortTitle) {
-            <button type="button"
-              class="px-2 py-0.5 rounded-md bg-slate-900/80 hover:bg-sky-500/10 border border-slate-800 hover:border-sky-500/30 text-slate-400 hover:text-sky-300 text-[10px] font-medium transition-all flex items-center gap-1"
-              (click)="applyPresetHub(hub)">
-              <admin-icon name="building" [size]="9" cssClass="text-sky-400/60 shrink-0"></admin-icon>
-              <span>{{ hub.shortTitle }}</span>
-            </button>
-            }
-          </div>
+          </label>
+          <input type="text"
+            class="form-input bg-slate-950/80 border-slate-700 text-slate-100 rounded-xl px-3.5 py-2.5 text-[13px] focus:border-sky-500 focus:ring-1 focus:ring-sky-500/20 transition-all placeholder:text-slate-600"
+            placeholder="e.g. High Court of Delhi, District Court Tis Hazari" [(ngModel)]="formData.name"
+            (ngModelChange)="onNameChange($event)" />
         </div>
 
-        <!-- State, District, PIN -->
-        <div class="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
-          <div class="form-section">
-            <label class="font-semibold text-slate-300">State <span class="text-sky-400">*</span></label>
-            <admin-select [options]="stateSelectOptions" [value]="formData.state" (valueChange)="onStateChange($event)"
-              placeholder="Select State" [searchable]="true" searchPlaceholder="Search..." width="100%" minWidth="100%"
+        <!-- Hindi Name (Regional Language) -->
+        <div class="form-section">
+          <label class="font-semibold text-slate-300 flex items-center justify-between">
+            <span>Hindi Name / हिन्दी नाम <span
+                class="text-slate-500 font-normal text-[10.5px]">(Optional)</span></span>
+          </label>
+          <input type="text"
+            class="form-input bg-slate-950/80 border-slate-700 text-slate-100 rounded-xl px-3.5 py-2 text-xs focus:border-sky-500 transition-all placeholder:text-slate-600"
+            placeholder="उदा. दिल्ली उच्च न्यायालय, तीस हजारी जिला अदालत" [(ngModel)]="formData.name_hi" />
+        </div>
+
+        <!-- Type & Hierarchy -->
+        <div class="grid grid-cols-1 sm:grid-cols-3 gap-3.5">
+          <div class="form-section" [adminTooltip]="'Legal or administrative category'" tooltipPosition="top">
+            <label class="font-semibold text-slate-300">Type <span class="text-sky-400">*</span></label>
+            <admin-select [options]="institutionTypeOptions" [value]="formData.type || 'Court'"
+              (valueChange)="onTypeChange($event)" placeholder="Select Type" width="100%" minWidth="100%" height="38px">
+            </admin-select>
+          </div>
+
+          <div class="form-section" [adminTooltip]="'Judicial hierarchy level'" tooltipPosition="top">
+            <label class="font-semibold text-slate-300">Jurisdiction Level <span class="text-sky-400">*</span></label>
+            <admin-select [options]="jurisdictionLevelOptions" [value]="formData.jurisdictionLevel || 'District'"
+              (valueChange)="onJurisdictionLevelChange($event)" placeholder="Select Level" width="100%" minWidth="100%"
               height="38px">
             </admin-select>
           </div>
 
-          <div class="form-section">
-            <label class="font-semibold text-slate-300">District <span class="text-sky-400">*</span></label>
-            @if (availableDistricts.length > 0) {
-            <admin-select [options]="districtSelectOptions" [value]="formData.district"
-              (valueChange)="onDistrictChange($event)" placeholder="Select District" [searchable]="true"
-              searchPlaceholder="Search..." width="100%" minWidth="100%" height="38px">
-            </admin-select>
-            } @else {
+          <div class="form-section"
+            [adminTooltip]="'Parent Authority ID linking this sub-unit to its parent court/SLSA'" tooltipPosition="top">
+            <label class="font-semibold text-slate-300 flex items-center gap-1.5">
+              <span>Parent Authority ID</span>
+              <span class="text-slate-500 font-normal text-[10px]">(Optional)</span>
+            </label>
             <input type="text"
-              class="form-input bg-slate-950/80 border-slate-700 text-slate-100 rounded-xl px-3 py-2 text-xs focus:border-sky-500 h-[38px]"
-              placeholder="District name" [(ngModel)]="formData.district" />
+              class="form-input bg-slate-950/80 border-slate-700 text-slate-100 rounded-xl px-3 py-2 text-xs font-mono focus:border-sky-500 h-[38px] transition-all placeholder:text-slate-600"
+              placeholder="e.g. SLSA ID or Parent DLSA" [(ngModel)]="formData.parentAuthorityId" />
+          </div>
+        </div>
+
+        <!-- Operating Hours & Lunch Break -->
+        <div class="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
+          <div class="form-section">
+            <label class="font-semibold text-slate-300 flex items-center gap-1.5">
+              <span>Operating Hours</span>
+              <span class="text-slate-600 font-normal text-[10.5px]">(Optional)</span>
+            </label>
+            <input type="text"
+              class="form-input bg-slate-950/80 border-slate-700 text-slate-100 rounded-xl px-3 py-2.5 text-xs font-mono focus:border-sky-500 transition-all placeholder:text-slate-600"
+              placeholder="e.g. 09:30 AM - 05:00 PM (Mon-Sat)" [(ngModel)]="formData.operatingHours" />
+          </div>
+
+          <div class="form-section">
+            <label class="font-semibold text-slate-300 flex items-center gap-1.5">
+              <span>Lunch Break</span>
+              <span class="text-slate-600 font-normal text-[10.5px]">(Optional)</span>
+            </label>
+            <input type="text"
+              class="form-input bg-slate-950/80 border-slate-700 text-slate-100 rounded-xl px-3 py-2.5 text-xs font-mono focus:border-sky-500 transition-all placeholder:text-slate-600"
+              placeholder="e.g. 01:30 PM - 02:00 PM" [(ngModel)]="formData.lunchBreak" />
+          </div>
+        </div>
+
+        <!-- Website -->
+        <div class="form-section">
+          <label class="font-semibold text-slate-300">Website</label>
+          <div class="relative flex items-center">
+            <div class="absolute inset-y-0 left-0 pl-3 flex items-center pointer-events-none text-slate-600">
+              <admin-icon name="compass" [size]="13"></admin-icon>
+            </div>
+            <input type="url"
+              class="form-input w-full pl-9 pr-3 py-2.5 bg-slate-950/80 border-slate-700 text-slate-100 rounded-xl text-xs font-mono focus:border-sky-500 transition-all placeholder:text-slate-600"
+              placeholder="e.g. https://delhidistrictcourts.nic.in" [(ngModel)]="formData.website" />
+          </div>
+        </div>
+      </div>
+      }
+
+      <!-- ==================================================== -->
+      <!-- TAB 2: LOCATION & MAP                                -->
+      <!-- ==================================================== -->
+      @if (activeTab === 'location') {
+      <div class="grid grid-cols-1 lg:grid-cols-12 gap-4 items-start text-xs tab-content-animate">
+
+        <!-- LEFT COLUMN: Search, Selects, Address (7 Cols) -->
+        <div class="lg:col-span-7 flex flex-col gap-3">
+
+          <!-- Location Search -->
+          <div class="p-3 rounded-xl bg-slate-950/60 border border-slate-800/60 flex flex-col gap-2.5 relative"
+            #locationSearchBox>
+            <label class="font-semibold text-slate-300 flex items-center gap-1.5 text-xs">
+              <admin-icon name="search" [size]="13" cssClass="text-sky-400"></admin-icon>
+              <span>Search Location</span>
+            </label>
+
+            <!-- Search Input + GPS Button -->
+            <div class="relative flex items-center gap-2">
+              <div class="relative flex-1">
+                <div class="absolute inset-y-0 left-0 pl-3 flex items-center pointer-events-none text-slate-500">
+                  @if (isSearchingLocation) {
+                  <admin-icon name="spinner" [size]="13" cssClass="animate-spin"></admin-icon>
+                  } @else {
+                  <admin-icon name="search" [size]="13"></admin-icon>
+                  }
+                </div>
+
+                <input type="text"
+                  class="w-full pl-9 pr-8 py-2.5 bg-slate-900/90 border border-slate-700 text-slate-100 rounded-xl text-xs placeholder:text-slate-600 focus:outline-none focus:border-sky-400 focus:ring-1 focus:ring-sky-400/20 transition-all"
+                  placeholder="Search court, landmark, or district..." [ngModel]="locationSearchQuery"
+                  (input)="onLocationSearchInput($any($event.target).value)" (keydown)="onSearchKeydown($event)"
+                  (focus)="showSuggestions = true" />
+
+                @if (locationSearchQuery) {
+                <button type="button"
+                  class="absolute inset-y-0 right-0 pr-2.5 flex items-center text-slate-500 hover:text-slate-200 transition-colors"
+                  (click)="clearLocationSearch()">
+                  <admin-icon name="close" [size]="12"></admin-icon>
+                </button>
+                }
+              </div>
+
+              <!-- GPS Button -->
+              <button type="button"
+                class="px-3 py-2.5 rounded-xl bg-sky-500/10 hover:bg-sky-500/20 border border-sky-500/25 text-sky-300 font-semibold text-xs flex items-center gap-1.5 transition-all shrink-0"
+                (click)="detectCurrentLocationGps()" [disabled]="isGpsDetecting"
+                [adminTooltip]="'Detect GPS coordinates'" tooltipPosition="top">
+                @if (isGpsDetecting) {
+                <admin-icon name="spinner" [size]="12" cssClass="animate-spin"></admin-icon>
+                } @else {
+                <admin-icon name="compass" [size]="12"></admin-icon>
+                }
+                <span>GPS</span>
+              </button>
+            </div>
+
+            <!-- Autocomplete Dropdown -->
+            @if (showSuggestions && suggestions.length > 0) {
+            <div
+              class="absolute left-0 right-0 top-[100%] mt-1 z-[100] bg-[#0b1329] border border-sky-500/30 rounded-xl shadow-[0_20px_50px_rgba(0,0,0,0.9)] max-h-60 overflow-y-auto p-1 flex flex-col gap-0.5 tab-content-animate">
+              <div
+                class="px-2 py-1 text-[10px] font-semibold text-slate-500 flex items-center justify-between uppercase tracking-wider">
+                <span>Suggestions</span>
+                <span class="text-sky-400/70 font-mono">{{ suggestions.length }}</span>
+              </div>
+
+              @for (sug of suggestions; track sug.title + sug.state + sug.lat; let idx = $index) {
+              <button type="button"
+                class="w-full text-left p-2 rounded-lg transition-all flex items-start gap-2 text-xs"
+                [ngClass]="activeSuggestionIndex === idx ? 'bg-sky-500/15 border border-sky-500/30' : 'bg-transparent border border-transparent hover:bg-slate-800/60'"
+                (click)="applySuggestion(sug)">
+                <div class="w-5 h-5 rounded-md flex items-center justify-center shrink-0 mt-0.5 text-sky-400">
+                  @if (sug.type === 'judicial_hub') {
+                  <admin-icon name="building" [size]="12"></admin-icon>
+                  } @else if (sug.type === 'district') {
+                  <admin-icon name="map-pin" [size]="12"></admin-icon>
+                  } @else {
+                  <admin-icon name="compass" [size]="12"></admin-icon>
+                  }
+                </div>
+
+                <div class="flex flex-col flex-1 min-w-0">
+                  <div class="flex items-center justify-between gap-2">
+                    <span class="font-semibold text-slate-200 truncate text-xs">{{ sug.title }}</span>
+                    <div class="flex items-center gap-1 shrink-0">
+                      <span class="px-1.5 py-0.5 rounded text-[9px] font-medium bg-slate-800/80 text-slate-300">
+                        {{ sug.state }}
+                      </span>
+                    </div>
+                  </div>
+                  <p class="text-[10px] text-slate-500 truncate mt-0.5">{{ sug.subtitle || sug.address }}</p>
+                </div>
+              </button>
+              }
+            </div>
             }
+
+            <!-- Quick Hub Chips -->
+            <div class="flex items-center gap-1.5 flex-wrap">
+              <span class="text-[10px] text-slate-500 font-medium">Quick:</span>
+              @for (hub of judicialHubPresets; track hub.shortTitle) {
+              <button type="button"
+                class="px-2 py-0.5 rounded-md bg-slate-900/80 hover:bg-sky-500/10 border border-slate-800 hover:border-sky-500/30 text-slate-400 hover:text-sky-300 text-[10px] font-medium transition-all flex items-center gap-1"
+                (click)="applyPresetHub(hub)">
+                <admin-icon name="building" [size]="9" cssClass="text-sky-400/60 shrink-0"></admin-icon>
+                <span>{{ hub.shortTitle }}</span>
+              </button>
+              }
+            </div>
+          </div>
+
+          <!-- State, District, PIN -->
+          <div class="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
+            <div class="form-section">
+              <label class="font-semibold text-slate-300">State <span class="text-sky-400">*</span></label>
+              <admin-select [options]="stateSelectOptions" [value]="formData.state"
+                (valueChange)="onStateChange($event)" placeholder="Select State" [searchable]="true"
+                searchPlaceholder="Search..." width="100%" minWidth="100%" height="38px">
+              </admin-select>
+            </div>
+
+            <div class="form-section">
+              <label class="font-semibold text-slate-300">District <span class="text-sky-400">*</span></label>
+              @if (availableDistricts.length > 0) {
+              <admin-select [options]="districtSelectOptions" [value]="formData.district"
+                (valueChange)="onDistrictChange($event)" placeholder="Select District" [searchable]="true"
+                searchPlaceholder="Search..." width="100%" minWidth="100%" height="38px">
+              </admin-select>
+              } @else {
+              <input type="text"
+                class="form-input bg-slate-950/80 border-slate-700 text-slate-100 rounded-xl px-3 py-2 text-xs focus:border-sky-500 h-[38px]"
+                placeholder="District name" [(ngModel)]="formData.district" />
+              }
+            </div>
+
+            <div class="form-section">
+              <label class="font-semibold text-slate-300 flex items-center justify-between">
+                <span>PIN Code</span>
+                @if (!isPincodeValid) {
+                <span class="text-rose-400 text-[10px]">6 digits</span>
+                }
+              </label>
+              <input type="text" maxlength="6"
+                class="form-input bg-slate-950/80 border-slate-700 text-slate-100 font-mono rounded-xl px-3 py-2 text-xs focus:border-sky-500 h-[38px] transition-all"
+                [ngClass]="{'input-error': !isPincodeValid}" placeholder="e.g. 110001" [(ngModel)]="formData.pincode" />
+            </div>
+          </div>
+
+          <!-- Covered Pincodes (Territorial Jurisdiction Array) -->
+          <div class="form-section">
+            <label class="font-semibold text-slate-300 flex items-center justify-between">
+              <span>Jurisdiction Pincode Coverage <span class="text-slate-500 font-normal text-[10px]">(Comma
+                  separated)</span></span>
+            </label>
+            <input type="text"
+              class="form-input bg-slate-950/80 border-slate-700 text-slate-100 font-mono rounded-xl px-3 py-2 text-xs focus:border-sky-500 transition-all placeholder:text-slate-600"
+              placeholder="e.g. 110001, 110002, 110005, 110006" [(ngModel)]="formData.pincodeCoverage" />
+          </div>
+
+          <!-- Address -->
+          <div class="form-section">
+            <div class="flex items-center justify-between">
+              <label class="font-semibold text-slate-300 flex items-center gap-1.5">
+                <span>Address <span class="text-sky-400">*</span></span>
+                @if (!formData.address?.trim()) {
+                <span class="text-rose-400 text-[10px] font-normal">Required</span>
+                }
+              </label>
+
+              <button type="button"
+                class="px-2 py-1 rounded-lg bg-sky-500/8 hover:bg-sky-500/15 text-sky-400 border border-sky-500/20 flex items-center gap-1 font-semibold text-[10.5px] transition-all"
+                (click)="onResolveGis()" [disabled]="isGeocoding || !formData.address?.trim()"
+                [adminTooltip]="'Find coordinates from address'" tooltipPosition="top">
+                @if (isGeocoding) {
+                <admin-icon name="spinner" [size]="11" cssClass="animate-spin"></admin-icon>
+                } @else {
+                <admin-icon name="navigation" [size]="11"></admin-icon>
+                }
+                <span>Locate on Map</span>
+              </button>
+            </div>
+
+            <textarea
+              class="form-input bg-slate-950/80 border-slate-700 text-slate-100 rounded-xl p-2.5 text-xs focus:border-sky-500 leading-relaxed transition-all placeholder:text-slate-600"
+              rows="2" placeholder="Complete physical street address with landmark..."
+              [(ngModel)]="formData.address"></textarea>
+          </div>
+
+          <!-- Hindi Address (Regional) -->
+          <div class="form-section">
+            <label class="font-semibold text-slate-300 flex items-center justify-between">
+              <span>Hindi Address / पता (हिन्दी) <span
+                  class="text-slate-500 font-normal text-[10.5px]">(Optional)</span></span>
+            </label>
+            <textarea
+              class="form-input bg-slate-950/80 border-slate-700 text-slate-100 rounded-xl p-2.5 text-xs focus:border-sky-500 leading-relaxed transition-all placeholder:text-slate-600"
+              rows="2" placeholder="पूरा पता हिन्दी में..." [(ngModel)]="formData.address_hi"></textarea>
+          </div>
+        </div>
+
+        <!-- RIGHT COLUMN: Map & Coordinates (5 Cols) -->
+        <div class="lg:col-span-5 flex flex-col gap-2.5">
+          <div class="p-3 rounded-xl bg-slate-950/60 border border-slate-800/60 flex flex-col gap-2.5">
+            <!-- Lat / Lng -->
+            <div class="grid grid-cols-2 gap-2">
+              <div class="form-section">
+                <label class="text-[10.5px] text-slate-500 font-medium">Latitude</label>
+                <input type="number" step="0.000001"
+                  class="form-input bg-slate-900 border-slate-700 text-slate-100 font-mono rounded-lg px-2.5 py-1.5 text-xs focus:border-sky-500"
+                  [(ngModel)]="formData.lat" />
+              </div>
+
+              <div class="form-section">
+                <label class="text-[10.5px] text-slate-500 font-medium">Longitude</label>
+                <input type="number" step="0.000001"
+                  class="form-input bg-slate-900 border-slate-700 text-slate-100 font-mono rounded-lg px-2.5 py-1.5 text-xs focus:border-sky-500"
+                  [(ngModel)]="formData.lng" />
+              </div>
+            </div>
+
+            <!-- Map -->
+            <div class="relative w-full h-[200px] rounded-xl overflow-hidden border border-slate-800 bg-slate-900">
+              @if (useFreeMiniMap || !safeMapUrl) {
+              <admin-mini-map class="block w-full h-full" [lat]="+(formData.lat || 28.6139)"
+                [lng]="+(formData.lng || 77.2090)" [zoom]="16" [mapType]="mapType"
+                [title]="formData.name || 'Pin Location'" [address]="formData.address || ''" [draggable]="true"
+                (coordinatesChanged)="onMiniMapCoordinatesChanged($event)">
+              </admin-mini-map>
+              } @else {
+              <iframe [src]="safeMapUrl"
+                class="w-full h-full border-0 pointer-events-auto opacity-95 hover:opacity-100 transition-opacity"
+                loading="lazy" title="Location Map" allowfullscreen></iframe>
+              }
+
+              <!-- Map Type Toggle -->
+              <div class="absolute top-2 right-2 z-10">
+                <button type="button"
+                  class="px-2 py-0.5 rounded-md bg-slate-950/90 backdrop-blur-md border border-slate-700 text-[10px] font-semibold text-slate-300 hover:text-white transition-all flex items-center gap-1"
+                  (click)="toggleMapType()">
+                  <admin-icon name="layers" [size]="10" cssClass="text-sky-400"></admin-icon>
+                  <span>{{ mapType === 'satellite' ? 'Street' : 'Satellite' }}</span>
+                </button>
+              </div>
+
+              <!-- Coordinates Pill -->
+              <div
+                class="absolute bottom-1.5 left-2 right-2 z-10 px-2 py-1 rounded bg-slate-950/90 backdrop-blur-md border border-slate-800/60 text-[9px] text-slate-400 font-mono flex items-center justify-between">
+                <div class="flex items-center gap-1.5 truncate">
+                  <span class="w-1.5 h-1.5 rounded-full shrink-0"
+                    [ngClass]="(formData.lat && formData.lng) ? 'bg-sky-400' : 'bg-amber-400'"></span>
+                  <span class="truncate">{{ (formData.lat && formData.lng) ? ('[' + formData.lat + ', ' + formData.lng +
+                    ']') : 'Coordinates Not Set' }}</span>
+                </div>
+                <span class="text-slate-600 uppercase text-[8px] shrink-0">{{ mapType }}</span>
+              </div>
+            </div>
+
+            <!-- Applied Location Confirmation -->
+            @if (appliedLocationInfo) {
+            <div
+              class="p-2 rounded-lg bg-emerald-950/30 border border-emerald-500/20 flex items-center justify-between text-[10.5px] tab-content-animate">
+              <div class="flex items-center gap-1.5 truncate">
+                <admin-icon name="check-circle" [size]="12" cssClass="text-emerald-400 shrink-0"></admin-icon>
+                <span class="text-emerald-300 font-medium truncate">{{ appliedLocationInfo.title }}</span>
+              </div>
+              <button type="button" class="text-[10px] text-sky-400 hover:text-sky-300 font-medium shrink-0 ml-1"
+                (click)="locationSearchQuery = ''; showSuggestions = true">
+                Change
+              </button>
+            </div>
+            }
+          </div>
+        </div>
+      </div>
+      }
+
+      <!-- ==================================================== -->
+      <!-- TAB 3: SERVICES & FACILITIES                         -->
+      <!-- ==================================================== -->
+      @if (activeTab === 'facilities') {
+      <div class="flex flex-col gap-3 text-xs tab-content-animate">
+        <div class="form-section-header">
+          <admin-icon name="zap" [size]="14" cssClass="section-icon"></admin-icon>
+          <span class="section-title">Available Services</span>
+        </div>
+
+        <div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+          <!-- 1. e-Sewa Kendra -->
+          <div class="toggle-card" [class.toggle-card-active]="formData.hasEfiling"
+            (click)="formData.hasEfiling = !formData.hasEfiling"
+            [adminTooltip]="formData.hasEfiling ? 'e-Filing service active' : 'Click to enable'" tooltipPosition="top">
+            <div class="flex items-center gap-2.5">
+              <div class="toggle-card-icon">
+                <admin-icon name="zap" [size]="15"></admin-icon>
+              </div>
+              <div class="flex flex-col">
+                <span class="font-semibold text-slate-200 text-xs">e-Sewa Kendra</span>
+                <span class="text-[10px] text-slate-500">Digital filing and token services</span>
+              </div>
+            </div>
+            <div class="flex items-center gap-2">
+              <span class="toggle-card-status"
+                [ngClass]="formData.hasEfiling ? 'text-sky-300 bg-sky-500/10' : 'text-slate-500 bg-slate-800/50'">
+                {{ formData.hasEfiling ? 'Active' : 'Off' }}
+              </span>
+              <div class="custom-toggle shrink-0" [class.active]="formData.hasEfiling">
+                <div class="toggle-thumb"></div>
+              </div>
+            </div>
+          </div>
+
+          <!-- 2. LADCS Defense Unit -->
+          <div class="toggle-card" [class.toggle-card-active]="formData.hasLADCS"
+            (click)="formData.hasLADCS = !formData.hasLADCS"
+            [adminTooltip]="formData.hasLADCS ? 'Defense counsel unit active' : 'Click to enable'"
+            tooltipPosition="top">
+            <div class="flex items-center gap-2.5">
+              <div class="toggle-card-icon">
+                <admin-icon name="shield" [size]="15"></admin-icon>
+              </div>
+              <div class="flex flex-col">
+                <span class="font-semibold text-slate-200 text-xs">LADCS Defense Unit</span>
+                <span class="text-[10px] text-slate-500">Legal defense counsel roster</span>
+              </div>
+            </div>
+            <div class="flex items-center gap-2">
+              <span class="toggle-card-status"
+                [ngClass]="formData.hasLADCS ? 'text-sky-300 bg-sky-500/10' : 'text-slate-500 bg-slate-800/50'">
+                {{ formData.hasLADCS ? 'Active' : 'Off' }}
+              </span>
+              <div class="custom-toggle shrink-0" [class.active]="formData.hasLADCS">
+                <div class="toggle-thumb"></div>
+              </div>
+            </div>
+          </div>
+
+          <!-- 3. VC Remand Cabin -->
+          <div class="toggle-card" [class.toggle-card-active]="formData.hasVCRoom"
+            (click)="formData.hasVCRoom = !formData.hasVCRoom"
+            [adminTooltip]="formData.hasVCRoom ? 'VC Remand active' : 'Click to enable'" tooltipPosition="top">
+            <div class="flex items-center gap-2.5">
+              <div class="toggle-card-icon">
+                <admin-icon name="video" [size]="15"></admin-icon>
+              </div>
+              <div class="flex flex-col">
+                <span class="font-semibold text-slate-200 text-xs">VC Remand Cabin</span>
+                <span class="text-[10px] text-slate-500">Video conferencing for remand</span>
+              </div>
+            </div>
+            <div class="flex items-center gap-2">
+              <span class="toggle-card-status"
+                [ngClass]="formData.hasVCRoom ? 'text-sky-300 bg-sky-500/10' : 'text-slate-500 bg-slate-800/50'">
+                {{ formData.hasVCRoom ? 'Active' : 'Off' }}
+              </span>
+              <div class="custom-toggle shrink-0" [class.active]="formData.hasVCRoom">
+                <div class="toggle-thumb"></div>
+              </div>
+            </div>
+          </div>
+
+          <!-- 4. Legal Aid Clinic -->
+          <div class="toggle-card" [class.toggle-card-active]="formData.hasLegalAidClinic"
+            (click)="formData.hasLegalAidClinic = !formData.hasLegalAidClinic"
+            [adminTooltip]="formData.hasLegalAidClinic ? 'Legal aid clinic active' : 'Click to enable'"
+            tooltipPosition="top">
+            <div class="flex items-center gap-2.5">
+              <div class="toggle-card-icon">
+                <admin-icon name="file-text" [size]="15"></admin-icon>
+              </div>
+              <div class="flex flex-col">
+                <span class="font-semibold text-slate-200 text-xs">Legal Aid Clinic</span>
+                <span class="text-[10px] text-slate-500">Free legal aid desk</span>
+              </div>
+            </div>
+            <div class="flex items-center gap-2">
+              <span class="toggle-card-status"
+                [ngClass]="formData.hasLegalAidClinic ? 'text-sky-300 bg-sky-500/10' : 'text-slate-500 bg-slate-800/50'">
+                {{ formData.hasLegalAidClinic ? 'Active' : 'Off' }}
+              </span>
+              <div class="custom-toggle shrink-0" [class.active]="formData.hasLegalAidClinic">
+                <div class="toggle-thumb"></div>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <!-- 5. Wheelchair Access (full width) -->
+        <div class="toggle-card" [class.toggle-card-active]="formData.isWheelchairAccessible"
+          (click)="formData.isWheelchairAccessible = !formData.isWheelchairAccessible"
+          [adminTooltip]="formData.isWheelchairAccessible ? 'Accessibility verified' : 'Click to enable'"
+          tooltipPosition="top">
+          <div class="flex items-center gap-2.5">
+            <div class="toggle-card-icon">
+              <admin-icon name="activity" [size]="15"></admin-icon>
+            </div>
+            <div class="flex flex-col">
+              <span class="font-semibold text-slate-200 text-xs">Wheelchair Accessible</span>
+              <span class="text-[10px] text-slate-500">Ramps, accessible courtrooms, and elevators</span>
+            </div>
+          </div>
+          <div class="flex items-center gap-2">
+            <span class="toggle-card-status"
+              [ngClass]="formData.isWheelchairAccessible ? 'text-sky-300 bg-sky-500/10' : 'text-slate-500 bg-slate-800/50'">
+              {{ formData.isWheelchairAccessible ? 'Active' : 'Off' }}
+            </span>
+            <div class="custom-toggle shrink-0" [class.active]="formData.isWheelchairAccessible">
+              <div class="toggle-thumb"></div>
+            </div>
+          </div>
+        </div>
+      </div>
+      }
+
+      <!-- ==================================================== -->
+      <!-- TAB 4: CONTACTS & LEADERSHIP                        -->
+      <!-- ==================================================== -->
+      @if (activeTab === 'leadership') {
+      <div class="flex flex-col gap-4 text-xs tab-content-animate">
+
+        <!-- Leadership Section -->
+        <div class="p-3 rounded-xl bg-slate-950/50 border border-slate-800/50 flex flex-col gap-3">
+          <div class="form-section-header" style="margin-bottom: 0; padding-bottom: 6px;">
+            <admin-icon name="users" [size]="14" cssClass="section-icon"></admin-icon>
+            <span class="section-title">
+              {{ formData.type === 'PoliceStation' ? 'Station Officers' : 'Leadership' }}
+            </span>
+          </div>
+
+          @if (formData.type === 'PoliceStation') {
+          <div class="grid grid-cols-1 sm:grid-cols-3 gap-3">
+            <div class="form-section">
+              <label class="text-[10.5px] text-slate-500 font-medium">SHO</label>
+              <input type="text" class="form-input bg-slate-900 border-slate-700 text-slate-100 rounded-lg p-2 text-xs"
+                placeholder="e.g. Inspector R. Sharma" [(ngModel)]="formData.patronInChief" />
+            </div>
+            <div class="form-section">
+              <label class="text-[10.5px] text-slate-500 font-medium">Supervising SP / DCP</label>
+              <input type="text" class="form-input bg-slate-900 border-slate-700 text-slate-100 rounded-lg p-2 text-xs"
+                placeholder="e.g. DCP Crime & Traffic" [(ngModel)]="formData.executiveChairman" />
+            </div>
+            <div class="form-section">
+              <label class="text-[10.5px] text-slate-500 font-medium">Cyber Cell Officer</label>
+              <input type="text" class="form-input bg-slate-900 border-slate-700 text-slate-100 rounded-lg p-2 text-xs"
+                placeholder="e.g. SI Cyber Desk Lead" [(ngModel)]="formData.memberSecretary" />
+            </div>
+          </div>
+          } @else {
+          <div class="grid grid-cols-1 sm:grid-cols-3 gap-3">
+            <div class="form-section">
+              <label class="text-[10.5px] text-slate-500 font-medium">Patron-in-Chief</label>
+              <input type="text" class="form-input bg-slate-900 border-slate-700 text-slate-100 rounded-lg p-2 text-xs"
+                placeholder="e.g. Chief Justice (Designate)" [(ngModel)]="formData.patronInChief" />
+            </div>
+            <div class="form-section">
+              <label class="text-[10.5px] text-slate-500 font-medium">Executive Chairman</label>
+              <input type="text" class="form-input bg-slate-900 border-slate-700 text-slate-100 rounded-lg p-2 text-xs"
+                placeholder="e.g. Judge, High Court" [(ngModel)]="formData.executiveChairman" />
+            </div>
+            <div class="form-section">
+              <label class="text-[10.5px] text-slate-500 font-medium">Member Secretary</label>
+              <input type="text" class="form-input bg-slate-900 border-slate-700 text-slate-100 rounded-lg p-2 text-xs"
+                placeholder="e.g. Principal District Judge" [(ngModel)]="formData.memberSecretary" />
+            </div>
+          </div>
+          }
+        </div>
+
+        <!-- Contact Directory -->
+        <div class="form-section-header">
+          <admin-icon name="phone" [size]="14" cssClass="section-icon"></admin-icon>
+          <span class="section-title">Contact Directory</span>
+        </div>
+
+        <div class="grid grid-cols-1 sm:grid-cols-3 gap-3">
+          <div class="form-section">
+            <label class="font-semibold text-slate-300">Phone</label>
+            <input type="text"
+              class="form-input bg-slate-950/80 border-slate-700 text-slate-100 rounded-xl p-2.5 text-xs font-mono"
+              placeholder="e.g. 011-23388597" [(ngModel)]="formData.phone" />
+          </div>
+
+          <div class="form-section">
+            <label class="font-semibold text-slate-300">Fax</label>
+            <input type="text"
+              class="form-input bg-slate-950/80 border-slate-700 text-slate-100 rounded-xl p-2.5 text-xs font-mono"
+              placeholder="e.g. 011-23388599" [(ngModel)]="formData.fax" />
           </div>
 
           <div class="form-section">
             <label class="font-semibold text-slate-300 flex items-center justify-between">
-              <span>PIN Code</span>
-              @if (!isPincodeValid) {
-              <span class="text-rose-400 text-[10px]">6 digits</span>
+              <span>Email</span>
+              @if (!isEmailValid) {
+              <span class="text-rose-400 text-[10px]">Invalid format</span>
               }
             </label>
-            <input type="text" maxlength="6"
-              class="form-input bg-slate-950/80 border-slate-700 text-slate-100 font-mono rounded-xl px-3 py-2 text-xs focus:border-sky-500 h-[38px] transition-all"
-              [ngClass]="{'input-error': !isPincodeValid}" placeholder="e.g. 110001" [(ngModel)]="formData.pincode" />
+            <input type="email"
+              class="form-input bg-slate-950/80 border-slate-700 text-slate-100 rounded-xl p-2.5 text-xs font-mono"
+              [ngClass]="{'input-error': !isEmailValid}" placeholder="e.g. registry@court.nic.in"
+              [(ngModel)]="formData.email" />
           </div>
         </div>
 
-        <!-- Covered Pincodes (Territorial Jurisdiction Array) -->
+        <!-- Internal Notes -->
         <div class="form-section">
-          <label class="font-semibold text-slate-300 flex items-center justify-between">
-            <span>Jurisdiction Pincode Coverage <span class="text-slate-500 font-normal text-[10px]">(Comma
-                separated)</span></span>
-          </label>
-          <input type="text"
-            class="form-input bg-slate-950/80 border-slate-700 text-slate-100 font-mono rounded-xl px-3 py-2 text-xs focus:border-sky-500 transition-all placeholder:text-slate-600"
-            placeholder="e.g. 110001, 110002, 110005, 110006" [(ngModel)]="formData.pincodeCoverage" />
-        </div>
-
-        <!-- Address -->
-        <div class="form-section">
-          <div class="flex items-center justify-between">
-            <label class="font-semibold text-slate-300 flex items-center gap-1.5">
-              <span>Address <span class="text-sky-400">*</span></span>
-              @if (!formData.address?.trim()) {
-              <span class="text-rose-400 text-[10px] font-normal">Required</span>
-              }
-            </label>
-
-            <button type="button"
-              class="px-2 py-1 rounded-lg bg-sky-500/8 hover:bg-sky-500/15 text-sky-400 border border-sky-500/20 flex items-center gap-1 font-semibold text-[10.5px] transition-all"
-              (click)="onResolveGis()" [disabled]="isGeocoding || !formData.address?.trim()"
-              [adminTooltip]="'Find coordinates from address'" tooltipPosition="top">
-              @if (isGeocoding) {
-              <admin-icon name="spinner" [size]="11" cssClass="animate-spin"></admin-icon>
-              } @else {
-              <admin-icon name="navigation" [size]="11"></admin-icon>
-              }
-              <span>Locate on Map</span>
-            </button>
-          </div>
-
+          <label class="font-semibold text-slate-300">Internal Notes</label>
           <textarea
-            class="form-input bg-slate-950/80 border-slate-700 text-slate-100 rounded-xl p-2.5 text-xs focus:border-sky-500 leading-relaxed transition-all placeholder:text-slate-600"
-            rows="2" placeholder="Complete physical street address with landmark..."
-            [(ngModel)]="formData.address"></textarea>
-        </div>
-
-        <!-- Hindi Address (Regional) -->
-        <div class="form-section">
-          <label class="font-semibold text-slate-300 flex items-center justify-between">
-            <span>Hindi Address / पता (हिन्दी) <span
-                class="text-slate-500 font-normal text-[10.5px]">(Optional)</span></span>
-          </label>
-          <textarea
-            class="form-input bg-slate-950/80 border-slate-700 text-slate-100 rounded-xl p-2.5 text-xs focus:border-sky-500 leading-relaxed transition-all placeholder:text-slate-600"
-            rows="2" placeholder="पूरा पता हिन्दी में..." [(ngModel)]="formData.address_hi"></textarea>
+            class="form-input bg-slate-950/80 border-slate-700 text-slate-100 rounded-xl p-2.5 text-xs leading-relaxed placeholder:text-slate-600"
+            rows="2" placeholder="Audit compliance notes, verification status..."
+            [(ngModel)]="formData.auditNotes"></textarea>
         </div>
       </div>
-
-      <!-- RIGHT COLUMN: Map & Coordinates (5 Cols) -->
-      <div class="lg:col-span-5 flex flex-col gap-2.5">
-        <div class="p-3 rounded-xl bg-slate-950/60 border border-slate-800/60 flex flex-col gap-2.5">
-          <!-- Lat / Lng -->
-          <div class="grid grid-cols-2 gap-2">
-            <div class="form-section">
-              <label class="text-[10.5px] text-slate-500 font-medium">Latitude</label>
-              <input type="number" step="0.000001"
-                class="form-input bg-slate-900 border-slate-700 text-slate-100 font-mono rounded-lg px-2.5 py-1.5 text-xs focus:border-sky-500"
-                [(ngModel)]="formData.lat" />
-            </div>
-
-            <div class="form-section">
-              <label class="text-[10.5px] text-slate-500 font-medium">Longitude</label>
-              <input type="number" step="0.000001"
-                class="form-input bg-slate-900 border-slate-700 text-slate-100 font-mono rounded-lg px-2.5 py-1.5 text-xs focus:border-sky-500"
-                [(ngModel)]="formData.lng" />
-            </div>
-          </div>
-
-          <!-- Map -->
-          <div class="relative w-full h-[200px] rounded-xl overflow-hidden border border-slate-800 bg-slate-900">
-            <iframe [src]="safeMapUrl"
-              class="w-full h-full border-0 pointer-events-auto opacity-95 hover:opacity-100 transition-opacity"
-              loading="lazy" title="Location Map" allowfullscreen></iframe>
-
-            <!-- Map Type Toggle -->
-            <div class="absolute top-2 right-2 z-10">
-              <button type="button"
-                class="px-2 py-0.5 rounded-md bg-slate-950/90 backdrop-blur-md border border-slate-700 text-[10px] font-semibold text-slate-300 hover:text-white transition-all flex items-center gap-1"
-                (click)="toggleMapType()">
-                <admin-icon name="layers" [size]="10" cssClass="text-sky-400"></admin-icon>
-                <span>{{ mapType === 'satellite' ? 'Street' : 'Satellite' }}</span>
-              </button>
-            </div>
-
-            <!-- Coordinates Pill -->
-            <div
-              class="absolute bottom-1.5 left-2 right-2 px-2 py-1 rounded bg-slate-950/90 backdrop-blur-md border border-slate-800/60 text-[9px] text-slate-400 font-mono flex items-center justify-between">
-              <div class="flex items-center gap-1.5 truncate">
-                <span class="w-1.5 h-1.5 rounded-full shrink-0"
-                  [ngClass]="(formData.lat && formData.lng) ? 'bg-sky-400' : 'bg-amber-400'"></span>
-                <span class="truncate">{{ (formData.lat && formData.lng) ? ('[' + formData.lat + ', ' + formData.lng +
-                  ']') : 'Coordinates Not Set' }}</span>
-              </div>
-              <span class="text-slate-600 uppercase text-[8px] shrink-0">{{ mapType }}</span>
-            </div>
-          </div>
-
-          <!-- Applied Location Confirmation -->
-          @if (appliedLocationInfo) {
-          <div
-            class="p-2 rounded-lg bg-emerald-950/30 border border-emerald-500/20 flex items-center justify-between text-[10.5px] tab-content-animate">
-            <div class="flex items-center gap-1.5 truncate">
-              <admin-icon name="check-circle" [size]="12" cssClass="text-emerald-400 shrink-0"></admin-icon>
-              <span class="text-emerald-300 font-medium truncate">{{ appliedLocationInfo.title }}</span>
-            </div>
-            <button type="button" class="text-[10px] text-sky-400 hover:text-sky-300 font-medium shrink-0 ml-1"
-              (click)="locationSearchQuery = ''; showSuggestions = true">
-              Change
-            </button>
-          </div>
-          }
-        </div>
-      </div>
-    </div>
-    }
-
-    <!-- ==================================================== -->
-    <!-- TAB 3: SERVICES & FACILITIES                         -->
-    <!-- ==================================================== -->
-    @if (activeTab === 'facilities') {
-    <div class="flex flex-col gap-3 text-xs tab-content-animate">
-      <div class="form-section-header">
-        <admin-icon name="zap" [size]="14" cssClass="section-icon"></admin-icon>
-        <span class="section-title">Available Services</span>
-      </div>
-
-      <div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
-        <!-- 1. e-Sewa Kendra -->
-        <div class="toggle-card" [class.toggle-card-active]="formData.hasEfiling"
-          (click)="formData.hasEfiling = !formData.hasEfiling"
-          [adminTooltip]="formData.hasEfiling ? 'e-Filing service active' : 'Click to enable'" tooltipPosition="top">
-          <div class="flex items-center gap-2.5">
-            <div class="toggle-card-icon">
-              <admin-icon name="zap" [size]="15"></admin-icon>
-            </div>
-            <div class="flex flex-col">
-              <span class="font-semibold text-slate-200 text-xs">e-Sewa Kendra</span>
-              <span class="text-[10px] text-slate-500">Digital filing and token services</span>
-            </div>
-          </div>
-          <div class="flex items-center gap-2">
-            <span class="toggle-card-status"
-              [ngClass]="formData.hasEfiling ? 'text-sky-300 bg-sky-500/10' : 'text-slate-500 bg-slate-800/50'">
-              {{ formData.hasEfiling ? 'Active' : 'Off' }}
-            </span>
-            <div class="custom-toggle shrink-0" [class.active]="formData.hasEfiling">
-              <div class="toggle-thumb"></div>
-            </div>
-          </div>
-        </div>
-
-        <!-- 2. LADCS Defense Unit -->
-        <div class="toggle-card" [class.toggle-card-active]="formData.hasLADCS"
-          (click)="formData.hasLADCS = !formData.hasLADCS"
-          [adminTooltip]="formData.hasLADCS ? 'Defense counsel unit active' : 'Click to enable'" tooltipPosition="top">
-          <div class="flex items-center gap-2.5">
-            <div class="toggle-card-icon">
-              <admin-icon name="shield" [size]="15"></admin-icon>
-            </div>
-            <div class="flex flex-col">
-              <span class="font-semibold text-slate-200 text-xs">LADCS Defense Unit</span>
-              <span class="text-[10px] text-slate-500">Legal defense counsel roster</span>
-            </div>
-          </div>
-          <div class="flex items-center gap-2">
-            <span class="toggle-card-status"
-              [ngClass]="formData.hasLADCS ? 'text-sky-300 bg-sky-500/10' : 'text-slate-500 bg-slate-800/50'">
-              {{ formData.hasLADCS ? 'Active' : 'Off' }}
-            </span>
-            <div class="custom-toggle shrink-0" [class.active]="formData.hasLADCS">
-              <div class="toggle-thumb"></div>
-            </div>
-          </div>
-        </div>
-
-        <!-- 3. VC Remand Cabin -->
-        <div class="toggle-card" [class.toggle-card-active]="formData.hasVCRoom"
-          (click)="formData.hasVCRoom = !formData.hasVCRoom"
-          [adminTooltip]="formData.hasVCRoom ? 'VC Remand active' : 'Click to enable'" tooltipPosition="top">
-          <div class="flex items-center gap-2.5">
-            <div class="toggle-card-icon">
-              <admin-icon name="video" [size]="15"></admin-icon>
-            </div>
-            <div class="flex flex-col">
-              <span class="font-semibold text-slate-200 text-xs">VC Remand Cabin</span>
-              <span class="text-[10px] text-slate-500">Video conferencing for remand</span>
-            </div>
-          </div>
-          <div class="flex items-center gap-2">
-            <span class="toggle-card-status"
-              [ngClass]="formData.hasVCRoom ? 'text-sky-300 bg-sky-500/10' : 'text-slate-500 bg-slate-800/50'">
-              {{ formData.hasVCRoom ? 'Active' : 'Off' }}
-            </span>
-            <div class="custom-toggle shrink-0" [class.active]="formData.hasVCRoom">
-              <div class="toggle-thumb"></div>
-            </div>
-          </div>
-        </div>
-
-        <!-- 4. Legal Aid Clinic -->
-        <div class="toggle-card" [class.toggle-card-active]="formData.hasLegalAidClinic"
-          (click)="formData.hasLegalAidClinic = !formData.hasLegalAidClinic"
-          [adminTooltip]="formData.hasLegalAidClinic ? 'Legal aid clinic active' : 'Click to enable'"
-          tooltipPosition="top">
-          <div class="flex items-center gap-2.5">
-            <div class="toggle-card-icon">
-              <admin-icon name="file-text" [size]="15"></admin-icon>
-            </div>
-            <div class="flex flex-col">
-              <span class="font-semibold text-slate-200 text-xs">Legal Aid Clinic</span>
-              <span class="text-[10px] text-slate-500">Free legal aid desk</span>
-            </div>
-          </div>
-          <div class="flex items-center gap-2">
-            <span class="toggle-card-status"
-              [ngClass]="formData.hasLegalAidClinic ? 'text-sky-300 bg-sky-500/10' : 'text-slate-500 bg-slate-800/50'">
-              {{ formData.hasLegalAidClinic ? 'Active' : 'Off' }}
-            </span>
-            <div class="custom-toggle shrink-0" [class.active]="formData.hasLegalAidClinic">
-              <div class="toggle-thumb"></div>
-            </div>
-          </div>
-        </div>
-      </div>
-
-      <!-- 5. Wheelchair Access (full width) -->
-      <div class="toggle-card" [class.toggle-card-active]="formData.isWheelchairAccessible"
-        (click)="formData.isWheelchairAccessible = !formData.isWheelchairAccessible"
-        [adminTooltip]="formData.isWheelchairAccessible ? 'Accessibility verified' : 'Click to enable'"
-        tooltipPosition="top">
-        <div class="flex items-center gap-2.5">
-          <div class="toggle-card-icon">
-            <admin-icon name="activity" [size]="15"></admin-icon>
-          </div>
-          <div class="flex flex-col">
-            <span class="font-semibold text-slate-200 text-xs">Wheelchair Accessible</span>
-            <span class="text-[10px] text-slate-500">Ramps, accessible courtrooms, and elevators</span>
-          </div>
-        </div>
-        <div class="flex items-center gap-2">
-          <span class="toggle-card-status"
-            [ngClass]="formData.isWheelchairAccessible ? 'text-sky-300 bg-sky-500/10' : 'text-slate-500 bg-slate-800/50'">
-            {{ formData.isWheelchairAccessible ? 'Active' : 'Off' }}
-          </span>
-          <div class="custom-toggle shrink-0" [class.active]="formData.isWheelchairAccessible">
-            <div class="toggle-thumb"></div>
-          </div>
-        </div>
-      </div>
-    </div>
-    }
-
-    <!-- ==================================================== -->
-    <!-- TAB 4: CONTACTS & LEADERSHIP                        -->
-    <!-- ==================================================== -->
-    @if (activeTab === 'leadership') {
-    <div class="flex flex-col gap-4 text-xs tab-content-animate">
-
-      <!-- Leadership Section -->
-      <div class="p-3 rounded-xl bg-slate-950/50 border border-slate-800/50 flex flex-col gap-3">
-        <div class="form-section-header" style="margin-bottom: 0; padding-bottom: 6px;">
-          <admin-icon name="users" [size]="14" cssClass="section-icon"></admin-icon>
-          <span class="section-title">
-            {{ formData.type === 'PoliceStation' ? 'Station Officers' : 'Leadership' }}
-          </span>
-        </div>
-
-        @if (formData.type === 'PoliceStation') {
-        <div class="grid grid-cols-1 sm:grid-cols-3 gap-3">
-          <div class="form-section">
-            <label class="text-[10.5px] text-slate-500 font-medium">SHO</label>
-            <input type="text" class="form-input bg-slate-900 border-slate-700 text-slate-100 rounded-lg p-2 text-xs"
-              placeholder="e.g. Inspector R. Sharma" [(ngModel)]="formData.patronInChief" />
-          </div>
-          <div class="form-section">
-            <label class="text-[10.5px] text-slate-500 font-medium">Supervising SP / DCP</label>
-            <input type="text" class="form-input bg-slate-900 border-slate-700 text-slate-100 rounded-lg p-2 text-xs"
-              placeholder="e.g. DCP Crime & Traffic" [(ngModel)]="formData.executiveChairman" />
-          </div>
-          <div class="form-section">
-            <label class="text-[10.5px] text-slate-500 font-medium">Cyber Cell Officer</label>
-            <input type="text" class="form-input bg-slate-900 border-slate-700 text-slate-100 rounded-lg p-2 text-xs"
-              placeholder="e.g. SI Cyber Desk Lead" [(ngModel)]="formData.memberSecretary" />
-          </div>
-        </div>
-        } @else {
-        <div class="grid grid-cols-1 sm:grid-cols-3 gap-3">
-          <div class="form-section">
-            <label class="text-[10.5px] text-slate-500 font-medium">Patron-in-Chief</label>
-            <input type="text" class="form-input bg-slate-900 border-slate-700 text-slate-100 rounded-lg p-2 text-xs"
-              placeholder="e.g. Chief Justice (Designate)" [(ngModel)]="formData.patronInChief" />
-          </div>
-          <div class="form-section">
-            <label class="text-[10.5px] text-slate-500 font-medium">Executive Chairman</label>
-            <input type="text" class="form-input bg-slate-900 border-slate-700 text-slate-100 rounded-lg p-2 text-xs"
-              placeholder="e.g. Judge, High Court" [(ngModel)]="formData.executiveChairman" />
-          </div>
-          <div class="form-section">
-            <label class="text-[10.5px] text-slate-500 font-medium">Member Secretary</label>
-            <input type="text" class="form-input bg-slate-900 border-slate-700 text-slate-100 rounded-lg p-2 text-xs"
-              placeholder="e.g. Principal District Judge" [(ngModel)]="formData.memberSecretary" />
-          </div>
-        </div>
-        }
-      </div>
-
-      <!-- Contact Directory -->
-      <div class="form-section-header">
-        <admin-icon name="phone" [size]="14" cssClass="section-icon"></admin-icon>
-        <span class="section-title">Contact Directory</span>
-      </div>
-
-      <div class="grid grid-cols-1 sm:grid-cols-3 gap-3">
-        <div class="form-section">
-          <label class="font-semibold text-slate-300">Phone</label>
-          <input type="text"
-            class="form-input bg-slate-950/80 border-slate-700 text-slate-100 rounded-xl p-2.5 text-xs font-mono"
-            placeholder="e.g. 011-23388597" [(ngModel)]="formData.phone" />
-        </div>
-
-        <div class="form-section">
-          <label class="font-semibold text-slate-300">Fax</label>
-          <input type="text"
-            class="form-input bg-slate-950/80 border-slate-700 text-slate-100 rounded-xl p-2.5 text-xs font-mono"
-            placeholder="e.g. 011-23388599" [(ngModel)]="formData.fax" />
-        </div>
-
-        <div class="form-section">
-          <label class="font-semibold text-slate-300 flex items-center justify-between">
-            <span>Email</span>
-            @if (!isEmailValid) {
-            <span class="text-rose-400 text-[10px]">Invalid format</span>
-            }
-          </label>
-          <input type="email"
-            class="form-input bg-slate-950/80 border-slate-700 text-slate-100 rounded-xl p-2.5 text-xs font-mono"
-            [ngClass]="{'input-error': !isEmailValid}" placeholder="e.g. registry@court.nic.in"
-            [(ngModel)]="formData.email" />
-        </div>
-      </div>
-
-      <!-- Internal Notes -->
-      <div class="form-section">
-        <label class="font-semibold text-slate-300">Internal Notes</label>
-        <textarea
-          class="form-input bg-slate-950/80 border-slate-700 text-slate-100 rounded-xl p-2.5 text-xs leading-relaxed placeholder:text-slate-600"
-          rows="2" placeholder="Audit compliance notes, verification status..."
-          [(ngModel)]="formData.auditNotes"></textarea>
-      </div>
-    </div>
-    }
+      }
 
     </div>
 

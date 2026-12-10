@@ -5,5 +5,5 @@ export const environment = {
   apiUrl: 'https://legalconnect-auth.onrender.com/api/admin',
   nodeUrl: 'https://legalconnect-legal.onrender.com/api/legal',
   userAppUrl: 'https://legalconnect-frontend.onrender.com',
-  googleMapsApiKey: 'AIzaSyCbDolXO7Xj46w-Ty1NqG-2cqDr69nsu4s'
+  googleMapsApiKey: '' // Resolved dynamically from backend /api/legal/maps/config when GOOGLE_MAPS_ENABLED=true
 };
